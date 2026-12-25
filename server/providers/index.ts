@@ -76,6 +76,8 @@ export async function check(track: Track, priority: boolean): Promise<void> {
   if (track.checked) return;
   const m = await findOnDeezer(track, priority);
   if (m) {
+    // Le titre d'une vidéo est écrit à la main : celui du catalogue fait foi pour juger les réponses.
+    if (track.youtubeId) Object.assign(track, { title: m.title, artists: m.artists });
     track.deezerId = m.preview ? m.deezerId : undefined;
     track.isrc ??= m.isrc;
     track.album ??= m.album;
@@ -116,6 +118,8 @@ export async function loadAudio(track: Track, youtube: boolean): Promise<LoadedA
       const fresh = await deezerTrack(track.deezerId);
       track.year ??= fresh?.year;
       track.coverUrl ??= fresh?.coverUrl;
+      // La fiche détaillée liste aussi les invités, absents des résultats de recherche.
+      if (track.youtubeId && fresh) track.artists = fresh.artists;
       if (fresh?.previewUrl) return { kind: "preview", data: await download(fresh.previewUrl) };
     } catch (e) {
       console.warn("[audio] Deezer :", (e as Error).message);

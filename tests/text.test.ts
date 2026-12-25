@@ -53,6 +53,8 @@ describe("titres YouTube", () => {
       .toEqual({ artists: ["Kaskad Noir"], title: "Néon Citerne" });
     expect(parseVideoTitle("Vernis", "Dalva - Topic")).toEqual({ artists: ["Dalva"], title: "Vernis" });
     expect(parseVideoTitle("A x B - Duo [Official Video] | Label", "Z").artists).toEqual(["A", "B"]);
+    expect(parseVideoTitle("BELLAKEO (Video Oficial) - Peso Pluma, Anitta", "Peso Pluma"))
+      .toEqual({ title: "BELLAKEO", artists: ["Peso Pluma", "Anitta"] });
     expect(parseVideoTitle("Lighthouse", "HarborKidVEVO").artists).toEqual(["HarborKid"]);
   });
 });

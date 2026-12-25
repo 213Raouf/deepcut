@@ -103,7 +103,7 @@ export function matchScore(wanted: Track, found: Track): number {
   return title + artist - gap / 100_000 + (found.previewUrl ? 0.2 : 0);
 }
 
-type Match = Pick<Track, "deezerId" | "isrc" | "album" | "popularity" | "coverUrl" | "links"> & { preview: boolean };
+type Match = Pick<Track, "title" | "artists" | "deezerId" | "isrc" | "album" | "popularity" | "coverUrl" | "links"> & { preview: boolean };
 const DAY = 86_400;
 
 /** Retrouve le morceau chez Deezer : extrait, pochette, ISRC et popularité. */
@@ -119,20 +119,28 @@ export async function findOnDeezer(t: Track, priority: boolean): Promise<Match |
   }
   if (!best) {
     const quote = (s: string) => s.replace(/"/g, " ");
-    const artist = quote(t.artists[0] ?? ""), title = quote(coreTitle(t.title));
-    for (const q of [`artist:"${artist}" track:"${title}"`, `${artist} ${title}`]) {
+    const plan = [t, t].map((wanted, i) => {
+      const artist = quote(wanted.artists[0] ?? ""), title = quote(coreTitle(wanted.title));
+      return { wanted, q: i === 0 ? `artist:"${artist}" track:"${title}"` : `${artist} ${title}` };
+    });
+    // Certaines vidéos s'intitulent « Titre - Artiste » : dernière tentative dans l'autre sens.
+    if (t.youtubeId) {
+      const wanted = { ...t, title: t.artists.join(", "), artists: splitArtists(coreTitle(t.title)) };
+      plan.push({ wanted, q: `${quote(wanted.artists[0] ?? "")} ${quote(wanted.title)}` });
+    }
+    for (const { wanted, q } of plan) {
       const res = await call<{ data?: DeezerTrack[] }>(`/search?limit=10&q=${encodeURIComponent(q)}`, priority);
       if (res.error) throw new Error(`Deezer : ${res.error.message}`);
       best = (res.data ?? [])
         .map(toTrack)
-        .map((c) => ({ c, s: matchScore(t, c) }))
+        .map((c) => ({ c, s: matchScore(wanted, c) }))
         .filter((x) => x.s > 0)
         .sort((a, b) => b.s - a.s)[0]?.c ?? null;
       if (best) break;
     }
   }
   const match: Match | null = best && {
-    deezerId: best.deezerId, isrc: best.isrc, album: best.album, popularity: best.popularity,
+    title: best.title, artists: best.artists, deezerId: best.deezerId, isrc: best.isrc, album: best.album, popularity: best.popularity,
     coverUrl: best.coverUrl, links: best.links, preview: !!best.previewUrl,
   };
   await cache.set(key, { match }, match ? 30 * DAY : 2 * DAY);

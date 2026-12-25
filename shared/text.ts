@@ -113,7 +113,7 @@ export const titleTargets = (title: string) => [...new Set([coreTitle(title), ti
 export function parseVideoTitle(raw: string, channel: string): { title: string; artists: string[] } {
   const clean = raw
     .replace(
-      /[([][^)\]]*\b(?:official|officiel|clip|video|vid[ée]o|audio|lyrics?|paroles|visuali[sz]er|hd|hq|4k|mv|prod)\b[^)\]]*[)\]]/gi,
+      /[([][^)\]]*\b(?:official|officiel|oficial|clip|video|vid[ée]o|audio|lyrics?|paroles|visuali[sz]er|hd|hq|4k|mv|prod)\b[^)\]]*[)\]]/gi,
       " ",
     )
     .replace(/\s*\|\s*.*$/, "")
@@ -123,6 +123,12 @@ export function parseVideoTitle(raw: string, channel: string): { title: string; 
   if (topic) return { title: clean, artists: [topic[1]!] };
   const parts = clean.split(/\s+[-–—]\s+/);
   if (parts.length >= 2) {
+    // « Titre - Artiste » : l'ordre est inversé quand la chaîne est celle du côté droit.
+    const right = splitArtists(parts.at(-1)!);
+    const owner = compact(channel.replace(/VEVO$/i, ""));
+    if (right.some((a) => compact(a) === owner) && compact(parts[0]!) !== owner) {
+      return { title: parts.slice(0, -1).join(" - "), artists: right };
+    }
     const [artist, ...rest] = parts;
     return {
       title: rest.join(" - ").replace(/^["“«]\s*|\s*["”»]$/g, ""),

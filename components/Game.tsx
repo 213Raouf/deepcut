@@ -8,7 +8,7 @@ import type { GuessFeedback, Provider, RevealView, RoomView, RoundView, Vocabula
 import { GuessBar } from "./GuessBar";
 import { Ring } from "./Ring";
 import { Scoreboard } from "./Scoreboard";
-import { Avatar, names, nicheLabel, providerLabel } from "./ui";
+import { Avatar, names, nicheLabel, providerLabel, SECTIONS } from "./ui";
 import { YouTubeClip } from "./YouTubeClip";
 
 /** Précharge l'extrait, signale qu'il est prêt, puis le lance à l'heure dite par le serveur. */
@@ -209,6 +209,7 @@ function Who({ view, round }: { view: RoomView; round: RoundView }) {
 function Reveal({ view, reveal }: { view: RoomView; reveal: RevealView }) {
   const mine = reveal.results.find((r) => r.playerId === view.me.id);
   const owners = view.players.filter((p) => reveal.owners.includes(p.id));
+  const origin = reveal.owners.length === 1 ? reveal.origins[reveal.owners[0]!] : undefined;
   const links = Object.entries(reveal.links) as [Provider, string][];
   return (
     <div className="flex flex-col items-center gap-6 pt-2 text-center lg:pt-6">
@@ -224,6 +225,7 @@ function Reveal({ view, reveal }: { view: RoomView; reveal: RevealView }) {
         <span className="flex -space-x-2">{owners.map((p) => <Avatar key={p.id} player={{ ...p, connected: true }} size={30} />)}</span>
         <span className="text-sm">
           Apporté par <strong>{names(reveal.owners, view.players)}</strong>
+          {origin && <span className="text-muted">, {SECTIONS[origin].origin}</span>}
         </span>
         {mine?.who !== null && mine && (mine.who
           ? <Check size={17} className="text-good" aria-label="Bien deviné" />

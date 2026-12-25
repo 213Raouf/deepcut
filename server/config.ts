@@ -23,6 +23,7 @@ export const config = {
     clientId: env.SPOTIFY_CLIENT_ID || null,
     clientSecret: env.SPOTIFY_CLIENT_SECRET || null,
   },
+  lastfmKey: env.LASTFM_API_KEY || null,
   youtubeKey: env.YOUTUBE_API_KEY || null,
   /** Surchargés par les tests pour pointer vers le catalogue simulé. */
   hosts: {
@@ -30,6 +31,7 @@ export const config = {
     spotifyOpen: env.SPOTIFY_OPEN_BASE || "https://open.spotify.com",
     spotifyApi: env.SPOTIFY_API_BASE || "https://api.spotify.com/v1",
     spotifyAccounts: env.SPOTIFY_ACCOUNTS_BASE || "https://accounts.spotify.com",
+    lastfm: env.LASTFM_BASE || "https://ws.audioscrobbler.com",
     youtube: env.YOUTUBE_BASE || "https://www.youtube.com",
     youtubeApi: env.YOUTUBE_API_BASE || "https://www.googleapis.com/youtube/v3",
   },

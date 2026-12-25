@@ -1,4 +1,4 @@
-import type { Provider } from "../../shared/types";
+import type { ProfileSection, Provider } from "../../shared/types";
 import { compact, coreTitle, levenshtein, versionTag } from "../../shared/text";
 
 export interface Track {
@@ -18,11 +18,14 @@ export interface Track {
   links: Partial<Record<Provider, string>>;
   /** Vrai une fois la recherche dans les catalogues effectuée. */
   checked?: boolean;
+  /** Section du compte dont le morceau est issu. */
+  origin?: ProfileSection;
 }
 
 export interface PoolTrack {
   track: Track;
   owners: string[];
+  origins: Record<string, ProfileSection>;
 }
 
 const DURATION_TOLERANCE_MS = 8000;
@@ -63,11 +66,12 @@ export function mergePools(sources: { owner: string; tracks: Track[] }[]): PoolT
         keys.flatMap((k) => byArtist.get(k) ?? []).find((p) => sameTrack(p.track, track));
       if (hit) {
         if (!hit.owners.includes(owner)) hit.owners.push(owner);
+        if (track.origin) hit.origins[owner] ??= track.origin;
         hit.track = absorb(hit.track, track);
         if (track.isrc) byIsrc.set(track.isrc, hit);
         continue;
       }
-      const entry: PoolTrack = { track, owners: [owner] };
+      const entry: PoolTrack = { track, owners: [owner], origins: track.origin ? { [owner]: track.origin } : {} };
       out.push(entry);
       if (track.isrc) byIsrc.set(track.isrc, entry);
       for (const k of new Set(keys)) {

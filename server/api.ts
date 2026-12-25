@@ -4,6 +4,7 @@ import { randomId, sign, unsign } from "./crypto";
 import { deleteAccount, getAccount } from "./db";
 import { media } from "./media";
 import { UserError } from "./providers/http";
+import { lastfmEnabled } from "./providers/lastfm";
 import { authorizeUrl, completeLogin, listSources, spotifyEnabled } from "./providers/spotify";
 
 const SESSION = "deepcut_sid";
@@ -43,7 +44,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse): Prom
   else if (is("GET", "session")) {
     if (!sid) res.setHeader("Set-Cookie", cookie(SESSION, sign(randomId(18)), 180 * 86_400));
     const account = sid ? await getAccount(sid).catch(() => null) : null;
-    json(res, 200, { spotify: { enabled: spotifyEnabled(), name: account?.displayName ?? null, connected: !!account } });
+    json(res, 200, { lastfm: lastfmEnabled(), spotify: { enabled: spotifyEnabled(), name: account?.displayName ?? null, connected: !!account } });
   } else if (!sid) json(res, 401, { error: "Session absente." });
   else if (is("GET", "spotify", "login")) {
     if (!spotifyEnabled()) return json(res, 404, { error: "Spotify n'est pas configuré." }), true;

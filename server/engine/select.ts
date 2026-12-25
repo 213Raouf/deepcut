@@ -24,8 +24,9 @@ export function buildQueues(
       if (p.owners.length >= 2) w -= 4;
       else if (p.track.artists.some((a) => common.has(compact(a)))) w -= 2;
     }
+    // Absent des catalogues : obscur. Pas encore vérifié : on ne sait pas, donc au milieu.
     // Un léger aléa évite de rejouer toujours les mêmes raretés.
-    if (rule === "niche") w = (p.track.popularity ?? 0) + rng() * 12;
+    if (rule === "niche") w = (p.track.popularity ?? (p.track.checked ? 0 : 50)) + rng() * 12;
     // Les morceaux déjà joués dans ce salon passent en dernier.
     return played.has(p.track.id) ? w + 1000 : w;
   };

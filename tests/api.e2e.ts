@@ -68,7 +68,7 @@ try {
   const bad = await noe.get("/api/spotify/callback?code=x&state=faux");
   assert.match(bad.headers.get("location")!, /spotify=refus/);
   const login = await noe.get(`/api/spotify/login?next=/r/${code}`);
-  assert.match(login.headers.get("location")!, /scope=playlist-read-private\+user-library-read\+user-top-read/);
+  assert.match(login.headers.get("location")!, /scope=playlist-read-private\+user-library-read\+user-top-read\+user-follow-read/);
   const consent = await noe.get(login.headers.get("location")!);
   const back = await noe.get(consent.headers.get("location")!);
   assert.equal(back.headers.get("location"), `/r/${code}?spotify=ok`);
@@ -89,6 +89,41 @@ try {
   }
   await refused(noe.ask("playlist:spotify", { source: "liked" }), /3 playlists maximum/);
   step("playlist privée, titres likés et top importés, jeton renouvelé");
+
+  // Comptes importés en entier.
+  type Src = { id: string; name: string; trackCount: number; sections: { id: string; count: number; on: boolean }[] | null };
+  const add = async (event: string, payload: object) => {
+    for (const l of noe.view!.players[0]!.playlists) await noe.ask("playlist:remove", { id: l.id });
+    const r = await noe.ask<Src>(event, payload);
+    assert.ok(r.ok, JSON.stringify(r));
+    return r.data;
+  };
+  const counts = (s: Src) => Object.fromEntries(s.sections!.map((x) => [x.id, x.count]));
+  const link = (url: string) => add("playlist:link", { url });
+
+  const spotify = await add("playlist:spotify", { source: "profile" });
+  assert.deepEqual(Object.keys(counts(spotify)), ["favorites", "top", "artists", "albums", "playlists"]);
+  const deezer = await link("https://www.deezer.com/fr/profile/777");
+  assert.equal(deezer.name, "Compte de Inès D.");
+  // Le titre présent dans les favoris et les plus écoutés ne compte qu'une fois, côté favoris.
+  assert.deepEqual(counts(deezer), { favorites: 3, top: 1, artists: 1, albums: 1, playlists: 6 });
+  step("comptes Spotify et Deezer explorés par section, sans doublon");
+
+  const flip = (section: string, on: boolean) => noe.ask("playlist:section", { id: deezer.id, section, on });
+  for (const s of ["top", "artists", "albums", "playlists"]) assert.ok((await flip(s, false)).ok);
+  await until("sections coupées", () => noe.view?.pool.total === 3);
+  await refused(flip("favorites", false), /au moins une source/);
+  assert.ok((await flip("artists", true)).ok);
+  await until("section rétablie", () => noe.view?.pool.total === 4);
+  step("sections activables, jamais toutes coupées");
+
+  const fm = await link("https://www.last.fm/user/malik_fm");
+  assert.deepEqual(counts(fm), { favorites: 1, top: 2, artists: 3 });
+  await refused(noe.ask("playlist:link", { url: "https://www.last.fm/user/personne" }), /n'existe pas/);
+  await refused(noe.ask("playlist:link", { url: "https://www.deezer.com/profile/778" }), /vide ou privé/);
+  await refused(noe.ask("playlist:link", { url: "https://www.deezer.com/profile/404" }), /n'existe pas/);
+  await refused(noe.ask("playlist:link", { url: "https://open.spotify.com/user/noe" }), /Connecte ton compte/);
+  step("Last.fm, profils privés, inexistants ou non partageables");
 
   // Droits et validation.
   const ines = new Client();

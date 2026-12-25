@@ -18,6 +18,7 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 
 - Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.
 - Import par lien : Spotify, YouTube, Deezer. Import par compte : Spotify.
+- Import d'un compte entier, découpé en sections que le joueur active ou coupe : profil Deezer par lien (sans connexion), compte Spotify connecté, profil Last.fm (`LASTFM_API_KEY`). Un compte est échantillonné : 20 artistes, 10 albums et 8 playlists au plus, tirés au hasard.
 - Fusion et dédoublonnage (ISRC, puis titre + artiste + durée).
 - Mélange équilibré, goûts communs ou deep cut. Modes Classique et « Qui écoute ça ? ».
 - Saisie tolérante avec suggestions, ou QCM. Bonus de rapidité et de série.
@@ -31,6 +32,8 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 | Spotify, API | `popularity` retiré, contenu limité aux playlists de l'utilisateur (février 2026) | La popularité vient du `rank` Deezer |
 | Spotify, lien | Lecture de la page d'intégration, non documentée, environ 100 titres au plus | Peut casser sans préavis ; à faire valider au regard des conditions de Spotify |
 | Deezer | 50 requêtes / 5 s par IP, extraits signés de courte durée | File d'attente, cache de 30 jours, extrait redemandé à chaque manche |
+| Spotify, profil | Plus de lecture par lien ; titres phares d'un artiste retirés | Compte connecté obligatoire ; les titres des artistes suivis viennent de Deezer |
+| Deezer, profil | Doit être public | Message explicite si le profil est privé |
 | YouTube, liste | Sans clé, 15 vidéos par playlist | Définir `YOUTUBE_API_KEY` |
 | YouTube, lecture | L'identifiant de la vidéo est visible par un joueur qui inspecte la page, et masquer le lecteur est contraire aux conditions de YouTube | Option « Sons rares via YouTube », à trancher avant une ouverture au public |
 

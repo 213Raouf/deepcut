@@ -1,6 +1,9 @@
 /** Types partagés entre le serveur de jeu et le client. */
 
-export type Provider = "spotify" | "youtube" | "deezer";
+export type Provider = "spotify" | "youtube" | "deezer" | "lastfm";
+
+/** D'où vient un morceau quand un joueur importe tout son compte. */
+export type ProfileSection = "favorites" | "top" | "artists" | "albums" | "playlists";
 
 export type GameMode = "classic" | "who";
 export type BlendRule = "balanced" | "common" | "niche";
@@ -48,7 +51,10 @@ export interface PlaylistView {
   id: string;
   provider: Provider;
   name: string;
+  /** Morceaux des sections actives uniquement. */
   trackCount: number;
+  /** Présent pour un compte importé en entier. */
+  sections: { id: ProfileSection; count: number; on: boolean }[] | null;
 }
 
 export interface PlayerView {
@@ -105,6 +111,8 @@ export interface RevealView {
   coverUrl: string | null;
   popularity: number | null;
   owners: string[];
+  /** Section du compte de chaque propriétaire, quand elle est connue. */
+  origins: Record<string, ProfileSection>;
   links: Partial<Record<Provider, string>>;
   nextAt: number;
   results: {
@@ -175,6 +183,7 @@ export interface ClientEvents {
   "room:settings": (p: Partial<RoomSettings>, ack: (r: Ack) => void) => void;
   "playlist:link": (p: { url: string }, ack: (r: Ack<PlaylistView>) => void) => void;
   "playlist:spotify": (p: { source: string }, ack: (r: Ack<PlaylistView>) => void) => void;
+  "playlist:section": (p: { id: string; section: ProfileSection; on: boolean }, ack: (r: Ack) => void) => void;
   "playlist:remove": (p: { id: string }, ack: (r: Ack) => void) => void;
   "player:kick": (p: { id: string }, ack: (r: Ack) => void) => void;
   "game:start": (ack: (r: Ack) => void) => void;

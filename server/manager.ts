@@ -293,6 +293,15 @@ export class RoomManager {
       return this.addPlaylist(room, id, async () => ({ provider: "spotify", ...(await loadSource(sid, source)) }));
     }));
 
+    socket.on("playlist:section", (p, ack) => void reply(ack, () => {
+      const { room, id } = here();
+      const { id: list, section, on } = z.object({
+        id: idSchema, section: z.enum(["favorites", "top", "artists", "albums", "playlists"]), on: z.boolean(),
+      }).parse(p);
+      room.toggleSection(id, list, section, on);
+      return null;
+    }));
+
     socket.on("playlist:remove", (p, ack) => void reply(ack, () => {
       const { room, id } = here();
       room.removePlaylist(id, idSchema.parse(p?.id));

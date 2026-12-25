@@ -1,12 +1,13 @@
 import type { Provider } from "../../shared/types";
 import { cache } from "../cache";
 import type { Track } from "../engine/track";
-import { deezerPlaylist, deezerTrack, findOnDeezer } from "./deezer";
+import { deezerPlaylist, deezerProfile, deezerTrack, findOnDeezer } from "./deezer";
 import { http, UserError } from "./http";
+import { lastfmProfile } from "./lastfm";
 import { spotifyCover, spotifyEmbed } from "./spotify";
 import { youtubePlaylist } from "./youtube";
 
-export interface Imported { provider: Provider; name: string; tracks: Track[] }
+export interface Imported { provider: Provider; name: string; tracks: Track[]; profile?: boolean }
 export interface ParsedLink { provider: Provider; kind: string; id: string }
 
 const SHORT_HOSTS = new Set(["spotify.link", "link.deezer.com", "deezer.page.link"]);
@@ -21,12 +22,18 @@ export function parseLink(input: string): ParsedLink | "short" | null {
   const host = url.hostname.replace(/^www\./, "");
   if (SHORT_HOSTS.has(host)) return "short";
   if (host === "open.spotify.com") {
+    const user = url.pathname.match(/\/user\/([^/]+)\/?$/);
+    if (user) return { provider: "spotify", kind: "profile", id: user[1]! };
     const m = url.pathname.match(/\/(playlist|album)\/([A-Za-z0-9]{10,40})/);
     return m ? { provider: "spotify", kind: m[1]!, id: m[2]! } : null;
   }
   if (host === "deezer.com") {
-    const m = url.pathname.match(/\/playlist\/(\d{1,20})/);
-    return m ? { provider: "deezer", kind: "playlist", id: m[1]! } : null;
+    const m = url.pathname.match(/\/(playlist|profile|user)\/(\d{1,20})/);
+    return m ? { provider: "deezer", kind: m[1] === "playlist" ? "playlist" : "profile", id: m[2]! } : null;
+  }
+  if (host === "last.fm" || host === "lastfm.com") {
+    const m = url.pathname.match(/\/user\/([\w-]{2,15})/);
+    return m ? { provider: "lastfm", kind: "profile", id: m[1]! } : null;
   }
   if (["youtube.com", "music.youtube.com", "m.youtube.com", "youtu.be"].includes(host)) {
     const id = url.searchParams.get("list");
@@ -54,19 +61,24 @@ async function expand(input: string): Promise<ParsedLink | null> {
 export async function importLink(input: string): Promise<Imported> {
   const link = await expand(input);
   if (!link) {
-    throw new UserError("Lien non reconnu. Colle un lien de playlist Spotify, YouTube ou Deezer.");
+    throw new UserError("Lien non reconnu. Colle un lien de playlist Spotify, YouTube ou Deezer, ou un profil Deezer.");
+  }
+  if (link.provider === "spotify" && link.kind === "profile") {
+    throw new UserError("Spotify ne partage plus le contenu d'un profil par lien. Connecte ton compte, ou colle une de tes playlists.");
   }
   const key = `import:${link.provider}:${link.kind}:${link.id}`;
   const cached = await cache.get<Imported>(key);
   if (cached) return cached;
-  const data =
+  const data: { name: string; tracks: Track[]; profile?: boolean } =
     link.provider === "spotify" ? await spotifyEmbed(link.kind, link.id)
+    : link.provider === "lastfm" ? await lastfmProfile(link.id)
+    : link.kind === "profile" ? await deezerProfile(link.id)
     : link.provider === "deezer" ? await deezerPlaylist(link.id)
     : await youtubePlaylist(link.id);
   if (!data.tracks.length) throw new UserError("Cette playlist est vide ou privée.");
   // Les extraits Deezer sont des URL signées de courte durée : on les redemande au moment de jouer.
   const tracks = link.provider === "deezer" ? data.tracks.map(({ previewUrl: _, ...t }) => t) : data.tracks;
-  const result: Imported = { provider: link.provider, name: data.name, tracks };
+  const result: Imported = { provider: link.provider, name: data.name, tracks, profile: data.profile };
   await cache.set(key, result, 1800);
   return result;
 }

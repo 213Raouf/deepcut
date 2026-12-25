@@ -1,12 +1,21 @@
 "use client";
 import type { ReactNode } from "react";
-import type { PlayerView, Provider } from "@/shared/types";
+import type { PlayerView, ProfileSection, Provider } from "@/shared/types";
 
 const PROVIDERS: Record<Provider, { label: string; color: string }> = {
   spotify: { label: "Spotify", color: "#1ED760" },
   youtube: { label: "YouTube", color: "#FF5B5B" },
   deezer: { label: "Deezer", color: "#B77BFF" },
+  lastfm: { label: "Last.fm", color: "#FF9F43" },
 };
+export const SECTIONS: Record<ProfileSection, { label: string; origin: string }> = {
+  favorites: { label: "Favoris", origin: "dans ses favoris" },
+  top: { label: "Les plus écoutés", origin: "parmi ses plus écoutés" },
+  artists: { label: "Artistes suivis", origin: "via ses artistes suivis" },
+  albums: { label: "Albums", origin: "dans ses albums" },
+  playlists: { label: "Playlists", origin: "dans ses playlists" },
+};
+
 export const providerLabel = (p: Provider) => PROVIDERS[p].label;
 
 export function ProviderBadge({ provider }: { provider: Provider }) {

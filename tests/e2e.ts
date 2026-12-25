@@ -168,6 +168,15 @@ try {
   step("résumé affiché");
 
   await host.page.click("text=Rejouer avec ce salon");
+  await add(guest, MOCK_LINKS.deezerProfile);
+  await host.page.waitForSelector("text=Compte de Inès D.");
+  const albums = guest.page.locator("button[aria-pressed]", { hasText: "Albums" });
+  await albums.click();
+  await guest.page.waitForSelector("button[aria-pressed=false]:has-text('Albums')");
+  assert.ok(await host.page.locator("button", { hasText: "Artistes suivis" }).isDisabled(), "les sources d'autrui ne se modifient pas");
+  await guest.page.screenshot({ path: `${SHOTS}/13-compte-mobile.png`, fullPage: true });
+  await host.shot("14-compte");
+  step("compte complet importé, section coupée");
   await host.page.click("text=Options avancées");
   await host.page.click("button:text-is('QCM')");
   await host.page.click("button:has-text('Lancer la partie')");

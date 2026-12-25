@@ -1,7 +1,9 @@
 import { config } from "../config";
 import { deleteAccount, getAccount, saveAccount } from "../db";
 import type { Track } from "../engine/track";
+import { tracksByArtistName } from "./deezer";
 import { getJson, http, UserError } from "./http";
+import { buildProfile, SAMPLE, sampleEach, type Profile } from "./profile";
 
 /* ---------- Import par lien public ---------- */
 
@@ -52,7 +54,7 @@ export async function spotifyCover(trackUrl: string): Promise<string | undefined
 
 /* ---------- Compte connecté (OAuth) ---------- */
 
-export const SPOTIFY_SCOPES = "playlist-read-private user-library-read user-top-read";
+export const SPOTIFY_SCOPES = "playlist-read-private user-library-read user-top-read user-follow-read";
 export const spotifyEnabled = () => !!(config.spotify.clientId && config.spotify.clientSecret);
 const redirectUri = () => `${config.publicUrl}/api/spotify/callback`;
 
@@ -171,7 +173,44 @@ export async function listSources(userId: string): Promise<SpotifySource[]> {
   ];
 }
 
-export async function loadSource(userId: string, source: string): Promise<{ name: string; tracks: Track[] }> {
+/** Explore le compte connecté : titres likés, tops, albums, playlists et artistes suivis. */
+async function accountProfile(userId: string): Promise<Profile> {
+  const account = await getAccount(userId);
+  if (!account) throw new UserError("Compte Spotify non connecté.");
+  const known = (list: (ApiTrack | null | undefined)[]) => list.map(fromApi).filter((t): t is Track => !!t);
+  return buildProfile(`Compte de ${account.displayName}`, {
+    favorites: async () => known(
+      (await collect<{ track: ApiTrack }>(userId, "/me/tracks", 50, SAMPLE.favorites)).map((i) => i.track)),
+    top: async () => known((await Promise.all(["medium_term", "long_term"].map((range) =>
+      collect<ApiTrack>(userId, `/me/top/tracks?time_range=${range}`, 50, 50)))).flat()),
+    playlists: async () => {
+      const own = (await listSources(userId)).filter((s) => !FIXED[s.id]);
+      return sampleEach(own, SAMPLE.playlists, SAMPLE.tracksPerPlaylist, async (p) => known(
+        (await collect<{ item?: ApiTrack; track?: ApiTrack }>(userId, `/playlists/${p.id}/items`, 50, 50))
+          .map((i) => i.item ?? i.track)));
+    },
+    albums: async () => {
+      type Album = NonNullable<ApiTrack["album"]> & { tracks?: { items: ApiTrack[] } };
+      const saved = await collect<{ album: Album }>(userId, "/me/albums", 50, 50);
+      return sampleEach(saved, SAMPLE.albums, SAMPLE.tracksPerAlbum,
+        async ({ album }) => known((album.tracks?.items ?? []).map((t) => ({ ...t, album }))));
+    },
+    artists: async () => {
+      const [followed, top] = await Promise.all([
+        // Un compte connecté avant l'ajout de cette autorisation répond 403 : on garde le reste.
+        api<{ artists: { items: { name: string }[] } }>(userId, "/me/following?type=artist&limit=50")
+          .then((r) => r.artists.items, (): { name: string }[] => []),
+        api<Page<{ name: string }>>(userId, "/me/top/artists?limit=50").then((r) => r.items),
+      ]);
+      const names = [...new Set([...followed, ...top].map((a) => a.name))];
+      // Spotify a retiré les titres phares d'un artiste de son API : Deezer prend le relais.
+      return sampleEach(names, SAMPLE.artists, SAMPLE.tracksPerArtist, tracksByArtistName);
+    },
+  }, "Ton compte Spotify ne contient encore aucun titre.");
+}
+
+export async function loadSource(userId: string, source: string): Promise<{ name: string; tracks: Track[]; profile?: boolean }> {
+  if (source === "profile") return accountProfile(userId);
   const fixed = FIXED[source];
   let name: string;
   let raw: (ApiTrack | null | undefined)[];

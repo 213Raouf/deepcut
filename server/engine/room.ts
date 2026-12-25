@@ -1,6 +1,6 @@
 import {
   DEFAULT_SETTINGS, ERR_NEED_NAME, MAX_PLAYERS, MAX_PLAYLISTS_PER_PLAYER, PLAYER_COLORS,
-  type GuessFeedback, type Phase, type PlaylistView, type PoolView, type Provider, type RevealView,
+  type GuessFeedback, type Phase, type PlaylistView, type PoolView, type ProfileSection, type Provider, type RevealView,
   type RoomSettings, type RoomView, type RoundAudio, type RoundChoice, type SummaryView, type TrackSummary,
   type Vocabulary,
 } from "../../shared/types";
@@ -10,7 +10,30 @@ import { foundTrack, isComplete, scoreRound, type RoundAnswer } from "./scoring"
 import { pickDecoys, pickRounds, shuffle, type Rng } from "./select";
 import { mergePools, sharedArtists, type PoolTrack, type Track } from "./track";
 
-export interface RoomPlaylist { id: string; provider: Provider; name: string; tracks: Track[] }
+export interface RoomPlaylist {
+  id: string;
+  provider: Provider;
+  name: string;
+  tracks: Track[];
+  /** Compte importé en entier : ses morceaux portent une section, que le joueur peut couper. */
+  profile?: boolean;
+  off?: ProfileSection[];
+}
+
+const activeTracks = (l: RoomPlaylist) =>
+  l.off?.length ? l.tracks.filter((t) => !t.origin || !l.off!.includes(t.origin)) : l.tracks;
+
+const SECTIONS: ProfileSection[] = ["favorites", "top", "artists", "albums", "playlists"];
+
+function playlistView(l: RoomPlaylist): PlaylistView {
+  return {
+    id: l.id, provider: l.provider, name: l.name, trackCount: activeTracks(l).length,
+    sections: !l.profile ? null : SECTIONS.flatMap((id) => {
+      const count = l.tracks.filter((t) => t.origin === id).length;
+      return count ? [{ id, count, on: !l.off?.includes(id) }] : [];
+    }),
+  };
+}
 
 export interface RoomPlayer {
   id: string;
@@ -197,13 +220,25 @@ export class Room {
     this.poolCache = null;
     this.notice = null;
     this.deps.changed(this);
-    return { id: playlist.id, provider: playlist.provider, name: playlist.name, trackCount: playlist.tracks.length };
+    return playlistView(playlist);
   }
 
   removePlaylist(playerId: string, playlistId: string) {
     if (this.phase !== "lobby") throw new UserError("La partie est en cours.");
     const p = this.player(playerId);
     p.playlists = p.playlists.filter((x) => x.id !== playlistId);
+    this.poolCache = null;
+    this.deps.changed(this);
+  }
+
+  toggleSection(playerId: string, playlistId: string, section: ProfileSection, on: boolean) {
+    if (this.phase !== "lobby") throw new UserError("La partie est en cours.");
+    const list = this.player(playerId).playlists.find((x) => x.id === playlistId);
+    if (!list?.profile) throw new UserError("Compte introuvable.");
+    const off = (list.off ?? []).filter((s) => s !== section);
+    if (!on) off.push(section);
+    if (!activeTracks({ ...list, off }).length) throw new UserError("Garde au moins une source active.");
+    list.off = off;
     this.poolCache = null;
     this.deps.changed(this);
   }
@@ -216,7 +251,7 @@ export class Room {
 
   pool(): PoolTrack[] {
     this.poolCache ??= mergePools(
-      this.players.flatMap((p) => p.playlists.map((l) => ({ owner: p.id, tracks: l.tracks }))));
+      this.players.flatMap((p) => p.playlists.map((l) => ({ owner: p.id, tracks: activeTracks(l) }))));
     return this.poolCache;
   }
 
@@ -521,7 +556,7 @@ export class Room {
     return {
       title: t.title, artist: label(t), album: t.album ?? null, year: t.year ?? null,
       coverUrl: this.deps.coverUrl(t.coverUrl), popularity: t.popularity ?? null,
-      owners: pick.owners, links: t.links, nextAt: this.nextAt,
+      owners: pick.owners, origins: pick.origins, links: t.links, nextAt: this.nextAt,
       results: this.players.map((p) => {
         const a = answers[p.id];
         const ms = Math.min(a?.artistMs ?? Infinity, a?.titleMs ?? Infinity, a?.choiceOk ? a.choiceMs! : Infinity);
@@ -581,9 +616,7 @@ export class Room {
         return {
           id: p.id, name: p.name, color: p.color, connected: p.connected, isHost: p.id === this.hostId,
           score: p.score, streak: p.streak,
-          playlists: p.playlists.map((l) => ({
-            id: l.id, provider: l.provider, name: l.name, trackCount: l.tracks.length,
-          })),
+          playlists: p.playlists.map(playlistView),
           progress: !inRound ? "none" : isComplete(a, this.settings) ? "done" : any ? "partial" : "none",
         };
       }),

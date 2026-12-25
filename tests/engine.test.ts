@@ -25,6 +25,13 @@ describe("fusion", () => {
     ]);
     expect(pool[1]!.track.youtubeId).toBe("yt");
   });
+  it("garde pour chaque joueur la provenance du morceau", () => {
+    const [p] = mergePools([
+      { owner: "a", tracks: [track("1", "Nuit", "X", { origin: "favorites" }), track("2", "Nuit", "X", { origin: "artists" })] },
+      { owner: "b", tracks: [track("3", "Nuit", "X", { origin: "albums" })] },
+    ]);
+    expect(p!.origins).toEqual({ a: "favorites", b: "albums" });
+  });
   it("ne compte pas deux fois un joueur", () => {
     const t = track("1", "Nuit", "X");
     expect(mergePools([{ owner: "a", tracks: [t, t] }])[0]!.owners).toEqual(["a"]);
@@ -57,6 +64,13 @@ describe("tirage", () => {
     const r = await pickRounds(pool, { ...base, rule: "niche" });
     const max = Math.max(...r.filter((p) => p.owners.includes("a")).map((p) => p.track.popularity!));
     expect(max).toBeLessThan(25);
+  });
+  it("mode niche : un morceau pas encore vérifié ne passe pas pour une rareté", async () => {
+    const p2 = mergePools([{ owner: "a", tracks: [
+      track("inconnu", "Inconnu", "X"), track("rare", "Rare", "Y", { popularity: 5 }), track("absent", "Absent", "Z", { checked: true }),
+    ] }]);
+    const r = await pickRounds(p2, { ...base, owners: ["a"], rule: "niche", count: 2 });
+    expect(r.map((p) => p.track.id).sort()).toEqual(["absent", "rare"]);
   });
   it("goûts communs : sert d'abord les morceaux puis les artistes partagés", async () => {
     const p2 = mergePools([

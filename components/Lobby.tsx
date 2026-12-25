@@ -6,7 +6,7 @@ import {
   MAX_PLAYLISTS_PER_PLAYER, type BlendRule, type PlayerView, type PlaylistView, type RoomSettings, type RoomView,
 } from "@/shared/types";
 import { BlendStrip } from "./BlendStrip";
-import { Avatar, ErrorText, plural, ProviderBadge, Segmented, Toggle } from "./ui";
+import { Avatar, ErrorText, plural, ProviderBadge, SECTIONS, Segmented, Toggle } from "./ui";
 
 const RULES: Record<BlendRule, { label: string; hint: string }> = {
   balanced: { label: "Équilibré", hint: "Autant de sons pour chaque joueur." },
@@ -164,7 +164,8 @@ function PlayerRow({ player: p, mine, canKick, onKick, disabled, code }: {
       {p.playlists.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1">
           {p.playlists.map((l) => (
-            <li key={l.id} className="flex min-h-11 items-center gap-3 rounded-lg bg-raised pl-3 pr-1">
+            <li key={l.id} className="rounded-lg bg-raised">
+              <div className="flex min-h-11 items-center gap-3 pl-3 pr-1">
               <span className="min-w-0 flex-1 truncate text-sm font-semibold">{l.name}</span>
               <span className="shrink-0 text-xs tabular-nums text-muted">{l.trackCount} sons</span>
               <ProviderBadge provider={l.provider} />
@@ -174,6 +175,8 @@ function PlayerRow({ player: p, mine, canKick, onKick, disabled, code }: {
                   <Trash2 size={16} />
                 </button>
               ) : <span className="w-2" />}
+              </div>
+              {l.sections && <Sections playlist={l} disabled={!mine || disabled} />}
             </li>
           ))}
         </ul>
@@ -181,6 +184,27 @@ function PlayerRow({ player: p, mine, canKick, onKick, disabled, code }: {
       {mine && p.playlists.length < MAX_PLAYLISTS_PER_PLAYER && <AddPlaylist disabled={disabled} code={code} first={!p.playlists.length} />}
       {!mine && !p.playlists.length && <p className="mt-2 text-sm text-muted">Pas encore de playlist.</p>}
     </li>
+  );
+}
+
+/** Les facettes d'un compte importé ; son propriétaire choisit lesquelles entrent dans la partie. */
+function Sections({ playlist, disabled }: { playlist: PlaylistView; disabled: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="px-3 pb-3">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Sources de ${playlist.name}`}>
+        {playlist.sections!.map((s) => (
+          <button key={s.id} type="button" disabled={disabled} aria-pressed={s.on}
+            onClick={() => request("playlist:section", { id: playlist.id, section: s.id, on: !s.on })
+              .then(() => setError(null), (e: Error) => setError(e.message))}
+            className={`flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition disabled:cursor-default
+              ${s.on ? "border-line bg-line text-ink" : "border-dashed border-line text-muted line-through"}`}>
+            {SECTIONS[s.id].label}<span className="text-xs tabular-nums text-muted">{s.count}</span>
+          </button>
+        ))}
+      </div>
+      <ErrorText>{error}</ErrorText>
+    </div>
   );
 }
 
@@ -218,15 +242,20 @@ function AddPlaylist({ disabled, code, first }: { disabled: boolean; code: strin
     <div className="mt-3 flex flex-col gap-2">
       <form onSubmit={add} className="flex gap-2">
         <input className="field" value={url} onChange={(e) => setUrl(e.target.value)} disabled={disabled || busy} inputMode="url"
-          aria-label="Lien de playlist" placeholder={first ? "Colle un lien de playlist" : "Ajouter une autre playlist"} />
+          aria-label="Lien de playlist" placeholder={first ? "Lien de playlist ou de profil" : "Ajouter une autre source"} />
         <button className={`${first ? "btn-primary" : "btn-quiet bg-line"} min-h-12 shrink-0`} disabled={disabled || busy || !url.trim()}>
           {busy ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />}Ajouter
         </button>
       </form>
       <ErrorText>{error}</ErrorText>
-      {first && !error && <p className="text-sm text-muted">Playlist publique Spotify, YouTube ou Deezer.</p>}
+      {first && !error && (
+        <p className="text-sm text-muted">
+          Une playlist publique Spotify, YouTube ou Deezer. Ou ton profil Deezer{session?.lastfm && " ou Last.fm"}, pour
+          tout importer d'un coup : favoris, artistes suivis, albums.
+        </p>
+      )}
       {session?.spotify.enabled && (session.spotify.connected
-        ? <SpotifySources name={session.spotify.name} disabled={disabled} onError={setError} onGone={() => setSession({ spotify: { ...session.spotify, connected: false } })} />
+        ? <SpotifySources name={session.spotify.name} disabled={disabled} onError={setError} onGone={() => setSession({ ...session, spotify: { ...session.spotify, connected: false } })} />
         : <a className="btn-quiet bg-line text-sm" href={`/api/spotify/login?next=/r/${code}`}>Connecter mon compte Spotify</a>)}
     </div>
   );
@@ -245,14 +274,18 @@ function SpotifySources({ name, disabled, onError, onGone }: {
       if (r.status === 401) onGone();
     }, () => onError("Spotify ne répond pas."));
   }, []);
+  const load = (source: string) => {
+    setBusy(true);
+    request("playlist:spotify", { source })
+      .then(() => onError(null), (x: Error) => onError(x.message)).finally(() => setBusy(false));
+  };
   return (
-    <div className="flex items-center gap-2">
-      <select className="field text-sm" value="" disabled={disabled || busy || !sources} aria-label="Mes playlists Spotify"
-        onChange={(e) => {
-          setBusy(true);
-          request("playlist:spotify", { source: e.target.value })
-            .then(() => onError(null), (x: Error) => onError(x.message)).finally(() => setBusy(false));
-        }}>
+    <div className="flex flex-wrap items-center gap-2">
+      <button className="btn-quiet w-full bg-line text-sm" disabled={disabled || busy} onClick={() => load("profile")}>
+        {busy && <Loader2 size={16} className="animate-spin" />}Explorer tout mon compte Spotify
+      </button>
+      <select className="field min-w-0 flex-1 text-sm" value="" disabled={disabled || busy || !sources} aria-label="Mes playlists Spotify"
+        onChange={(e) => load(e.target.value)}>
         <option value="" disabled>{busy ? "Import en cours…" : sources ? `Playlists de ${name}` : "Chargement de tes playlists…"}</option>
         {sources?.map((s) => <option key={s.id} value={s.id}>{s.name}{s.count !== null ? ` (${s.count})` : ""}</option>)}
       </select>

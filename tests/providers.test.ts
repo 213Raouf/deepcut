@@ -11,6 +11,9 @@ describe("liens", () => {
     ["https://music.youtube.com/playlist?list=PLabcdefghijk", "youtube", "PLabcdefghijk"],
     ["https://youtu.be/xxxx?list=PLabcdefghijk", "youtube", "PLabcdefghijk"],
     ["https://www.deezer.com/fr/playlist/1313621735", "deezer", "1313621735"],
+    ["https://www.deezer.com/fr/profile/2529/loved", "deezer", "2529"],
+    ["https://www.last.fm/fr/user/malik_fm", "lastfm", "malik_fm"],
+    ["https://open.spotify.com/user/noe?si=1", "spotify", "noe"],
   ])("%s", (url, provider, id) => expect(parseLink(url)).toMatchObject({ provider, id }));
 
   it("refuse le reste, dont les domaines trompeurs", () => {

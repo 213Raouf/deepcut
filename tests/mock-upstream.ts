@@ -47,6 +47,8 @@ export const MOCK_LINKS = {
   spotify: "https://open.spotify.com/playlist/mockUnderground0000001",
   deezer: "https://www.deezer.com/fr/playlist/555",
   youtube: "https://www.youtube.com/playlist?list=PLmockplaylist0001",
+  deezerProfile: "https://www.deezer.com/fr/profile/777",
+  lastfm: "https://www.last.fm/user/malik_fm",
 };
 const SPOTIFY_TRACKS = pick(0, 1, 2, 6, 7, 8, 12, 13, 14, 15);
 const DEEZER_TRACKS = pick(3, 4, 5, 9, 10, 11, 14, 16, 17, 18);
@@ -97,12 +99,39 @@ export async function startMock(port = 0): Promise<{ server: Server; base: strin
 
     if (path === "/deezer/search") {
       const q = url.searchParams.get("q")!.toLowerCase();
+      const only = q.match(/^artist:"([^"]+)"$/)?.[1];
+      if (only) return send({ data: CATALOG.filter((t) => t.artist.toLowerCase() === only).map(deezer) });
       return send({ data: CATALOG.filter((t) => q.includes(t.title.toLowerCase())).map(deezer) });
     }
     if ((m = path.match(/^\/deezer\/track\/(?:isrc:)?(\w+)$/))) {
       const t = CATALOG.find((x) => String(x.id) === m![1] || x.isrc === m![1]);
       return send(t ? deezer(t) : { error: { code: 800, message: "no data" } });
     }
+    // Profil public 777 ; 778 est privé.
+    if (path === "/deezer/user/777") return send({ name: "Inès D." });
+    if (path === "/deezer/user/778") return send({ name: "Secret" });
+    if (path.startsWith("/deezer/user/778/")) return send({ error: { code: 200, message: "An active access token must be used" } });
+    if (path === "/deezer/user/777/tracks") return send({ data: pick(3, 4, 9).map(deezer) });
+    if (path === "/deezer/user/777/charts/tracks") return send({ data: pick(4, 10).map(deezer) });
+    if (path === "/deezer/user/777/artists") return send({ data: [{ id: 1 }] });
+    if (path === "/deezer/artist/1/top") return send({ data: pick(15, 16, 17).map(deezer) });
+    if (path === "/deezer/user/777/albums") return send({ data: [{ id: 2, title: "Laque", cover_xl: cover(CATALOG[18]!) }, { id: 3, title: "Retiré", available: false }] });
+    if (path === "/deezer/album/2/tracks") return send({ data: pick(18, 19).map(deezer).map(({ album: _, ...t }) => t) });
+    if (path === "/deezer/user/777/playlists") return send({ data: [{ id: 555 }, { id: 556, is_loved_track: true }] });
+    if (path === "/deezer/user/404") return send({ error: { code: 800, message: "no data" } });
+
+    if (path === "/lastfm/2.0/") {
+      const line = (t: Fake) => ({ name: t.title, artist: { name: t.artist }, duration: "0", url: "https://www.last.fm/music/x" });
+      const method = url.searchParams.get("method");
+      if (url.searchParams.get("user") !== "malik_fm") {
+        return void res.writeHead(404, { "Content-Type": "application/json" }).end('{"error":6,"message":"User not found"}');
+      }
+      if (method === "user.getInfo") return send({ user: { name: "malik_fm" } });
+      if (method === "user.getLovedTracks") return send({ lovedtracks: { track: line(CATALOG[7]!) } });
+      if (method === "user.getTopTracks") return send({ toptracks: { track: pick(6, 7, 8).map(line) } });
+      if (method === "user.getTopArtists") return send({ topartists: { artist: [{ name: "Yung Marbre" }] } });
+    }
+
     if (path === "/deezer/playlist/555") return send({ title: "Nuits blanches" });
     if (path === "/deezer/playlist/555/tracks") return send({ data: DEEZER_TRACKS.map(deezer) });
     if (path.startsWith("/deezer/playlist/")) return send({ error: { code: 800, message: "no data" } });
@@ -148,7 +177,10 @@ export async function startMock(port = 0): Promise<{ server: Server; base: strin
       ]);
       if (path === "/spapi/playlists/maPlaylistPrivee01") return send({ name: "Privée" });
       if (path === "/spapi/playlists/maPlaylistPrivee01/items") return page([...SPOTIFY_TRACKS.map((t) => ({ item: api(t) })), { item: null }]);
-      if (path === "/spapi/me/tracks") return page(DEEZER_TRACKS.map((t) => ({ track: api(t) })));
+      if (path === "/spapi/me/following") return send({ artists: { items: [{ name: "Harbor Kid" }], next: null } });
+      if (path === "/spapi/me/top/artists") return page([{ name: "Harbor Kid" }, { name: "Mina Volt" }]);
+      if (path === "/spapi/me/albums") return page([{ album: { ...api(CATALOG[18]!).album, tracks: { items: pick(18, 19).map(api) } } }]);
+      if (path === "/spapi/me/tracks") return page(pick(3, 4, 5, 9, 10).map((t) => ({ track: api(t) })));
       if (path === "/spapi/me/top/tracks") return page(YOUTUBE_TRACKS.map(api));
     }
     res.writeHead(404).end();
@@ -159,7 +191,7 @@ export async function startMock(port = 0): Promise<{ server: Server; base: strin
     server, base,
     env: {
       DEEZER_API_BASE: `${base}/deezer`, SPOTIFY_OPEN_BASE: `${base}/spotify`, YOUTUBE_BASE: `${base}/youtube`,
-      SPOTIFY_ACCOUNTS_BASE: `${base}/accounts`, SPOTIFY_API_BASE: `${base}/spapi`,
+      SPOTIFY_ACCOUNTS_BASE: `${base}/accounts`, SPOTIFY_API_BASE: `${base}/spapi`, LASTFM_BASE: `${base}/lastfm`, LASTFM_API_KEY: "cle",
       REDIS_URL: process.env.TEST_REDIS_URL ?? "", REDIS_PREFIX: `test-${randomUUID()}:`, DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
       SPOTIFY_CLIENT_ID: "", SPOTIFY_CLIENT_SECRET: "", YOUTUBE_API_KEY: "",
     },

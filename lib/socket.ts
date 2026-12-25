@@ -6,7 +6,7 @@ export type GameSocket = Socket<ServerEvents, ClientEvents>;
 
 let socket: GameSocket | null = null;
 
-export interface SessionInfo { spotify: { enabled: boolean; connected: boolean; name: string | null } }
+export interface SessionInfo { lastfm: boolean; spotify: { enabled: boolean; connected: boolean; name: string | null } }
 
 export async function fetchSession(): Promise<SessionInfo> {
   const res = await fetch("/api/session");

@@ -3,6 +3,7 @@ import { config } from "../config";
 import type { Track } from "../engine/track";
 import { compact, coreTitle, similarity, splitArtists, versionTag } from "../../shared/text";
 import { getJson, UserError } from "./http";
+import { buildProfile, SAMPLE, sampleEach, type Profile } from "./profile";
 
 interface DeezerTrack {
   id: number;
@@ -17,6 +18,7 @@ interface DeezerTrack {
   contributors?: { name: string }[];
   album?: { title: string; cover_xl?: string; cover_big?: string };
 }
+const DAY = 86_400;
 type DeezerError = { error?: { code: number; message: string } };
 
 /* Deezer limite à 50 requêtes par tranche de 5 s et par IP. On reste en dessous, et les
@@ -67,6 +69,64 @@ function toTrack(d: DeezerTrack): Track {
   };
 }
 
+/**
+ * Morceau pris dans une bibliothèque Deezer. Sans extrait (retiré du catalogue, réédité), il
+ * reste à vérifier : une autre édition est souvent disponible.
+ */
+function fromLibrary(d: DeezerTrack): Track {
+  const t = toTrack(d);
+  return t.previewUrl ? { ...t, checked: true } : { ...t, deezerId: undefined };
+}
+
+/** Lit une liste ; Deezer signale ses refus dans le corps, avec un statut 200. */
+async function library<T>(path: string, limit: number): Promise<T[]> {
+  const res = await call<{ data?: T[] }>(`${path}?limit=${limit}`, true);
+  if (res.error) throw new Error(`Deezer : ${res.error.message}`);
+  return res.data ?? [];
+}
+
+/** Explore un profil public. Aucune connexion : Deezer expose ces listes en lecture. */
+export async function deezerProfile(id: string): Promise<Profile> {
+  const user = await call<{ name: string }>(`/user/${id}`, true);
+  if (user.error) throw new UserError("Ce profil Deezer n'existe pas.");
+  const songs = async (path: string, limit: number) => (await library<DeezerTrack>(path, limit)).map(fromLibrary);
+  return buildProfile(`Compte de ${user.name}`, {
+    favorites: () => songs(`/user/${id}/tracks`, SAMPLE.favorites),
+    top: () => songs(`/user/${id}/charts/tracks`, SAMPLE.top),
+    playlists: async () => {
+      const all = await library<{ id: number; is_loved_track?: boolean }>(`/user/${id}/playlists`, 100);
+      // La playlist « coups de cœur » est déjà couverte par la section favoris.
+      return sampleEach(all.filter((p) => !p.is_loved_track), SAMPLE.playlists, SAMPLE.tracksPerPlaylist,
+        (p) => songs(`/playlist/${p.id}/tracks`, 50));
+    },
+    albums: async () => sampleEach(
+      // Les albums retirés du catalogue restent listés dans le profil, mais sans contenu.
+      (await library<{ id: number; title: string; cover_xl?: string; available?: boolean }>(`/user/${id}/albums`, 100))
+        .filter((a) => a.available !== false),
+      SAMPLE.albums, SAMPLE.tracksPerAlbum,
+      // La liste des titres d'un album ne rappelle ni son nom ni sa pochette.
+      async (a) => (await library<DeezerTrack>(`/album/${a.id}/tracks`, 50)).map((t) => fromLibrary({ ...t, album: a }))),
+    artists: async () => sampleEach(
+      await library<{ id: number }>(`/user/${id}/artists`, 100), SAMPLE.artists, SAMPLE.tracksPerArtist,
+      (a) => songs(`/artist/${a.id}/top`, 15)),
+  }, "Ce profil Deezer est vide ou privé. Rends-le public dans tes réglages Deezer, ou colle une playlist.");
+}
+
+/** Titres phares d'un artiste connu seulement par son nom (Spotify, Last.fm). */
+export async function tracksByArtistName(name: string): Promise<Track[]> {
+  const key = `dz:artist:${compact(name)}`;
+  const hit = await cache.get<Track[]>(key);
+  if (hit) return hit;
+  const q = encodeURIComponent(`artist:"${name.replace(/"/g, " ")}"`);
+  const res = await call<{ data?: DeezerTrack[] }>(`/search?limit=25&q=${q}`, true);
+  if (res.error) throw new Error(`Deezer : ${res.error.message}`);
+  const tracks = (res.data ?? [])
+    .filter((d) => compact(d.artist.name) === compact(name))
+    .map(fromLibrary).map(({ previewUrl: _, ...t }) => t);
+  await cache.set(key, tracks, 7 * DAY);
+  return tracks;
+}
+
 export async function deezerPlaylist(id: string): Promise<{ name: string; tracks: Track[] }> {
   const head = await call<{ title: string }>(`/playlist/${id}`, true);
   if (head.error) throw new UserError("Playlist Deezer introuvable ou privée.");
@@ -74,9 +134,7 @@ export async function deezerPlaylist(id: string): Promise<{ name: string; tracks
   for (let index = 0; index < 500; index += 100) {
     const page = await call<{ data: DeezerTrack[]; next?: string }>(
       `/playlist/${id}/tracks?limit=100&index=${index}`, true);
-    tracks.push(...(page.data ?? []).map(toTrack).map((t) => ({
-      ...t, checked: true, deezerId: t.previewUrl ? t.deezerId : undefined,
-    })));
+    tracks.push(...(page.data ?? []).map(fromLibrary));
     if (!page.next) break;
   }
   return { name: head.title, tracks };
@@ -104,7 +162,6 @@ export function matchScore(wanted: Track, found: Track): number {
 }
 
 type Match = Pick<Track, "title" | "artists" | "deezerId" | "isrc" | "album" | "popularity" | "coverUrl" | "links"> & { preview: boolean };
-const DAY = 86_400;
 
 /** Retrouve le morceau chez Deezer : extrait, pochette, ISRC et popularité. */
 export async function findOnDeezer(t: Track, priority: boolean): Promise<Match | null> {
@@ -113,9 +170,10 @@ export async function findOnDeezer(t: Track, priority: boolean): Promise<Match |
   if (hit) return hit.match;
 
   let best: Track | null = null;
+  let silent: Track | null = null;
   if (t.isrc) {
     const d = await call<DeezerTrack>(`/track/isrc:${encodeURIComponent(t.isrc)}`, priority);
-    if (!d.error) best = toTrack(d);
+    if (!d.error) d.preview ? (best = toTrack(d)) : (silent = toTrack(d));
   }
   if (!best) {
     const quote = (s: string) => s.replace(/"/g, " ");
@@ -139,6 +197,8 @@ export async function findOnDeezer(t: Track, priority: boolean): Promise<Match |
       if (best) break;
     }
   }
+  // Même enregistrement mais sans extrait : ses informations restent utiles.
+  best ??= silent;
   const match: Match | null = best && {
     title: best.title, artists: best.artists, deezerId: best.deezerId, isrc: best.isrc, album: best.album, popularity: best.popularity,
     coverUrl: best.coverUrl, links: best.links, preview: !!best.previewUrl,

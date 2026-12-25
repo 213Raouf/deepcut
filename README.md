@@ -1,0 +1,59 @@
+# Deepcut
+
+Blind test multijoueur construit à partir des playlists des joueurs. Cette version couvre la phase 1 (MVP) du cahier des charges.
+
+## Démarrer
+
+```bash
+npm install
+npm run dev:mock     # catalogue simulé : aucun compte, aucune clé, aucun accès réseau (demande ffmpeg)
+npm run dev          # vrais catalogues Spotify, YouTube, Deezer
+```
+
+Ouvrir http://127.0.0.1:3000. Pour jouer à deux sur la même machine, ouvrir une fenêtre privée.
+
+En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUBLIC_URL`, puis `npm run build && npm start`, ou `docker compose up --build`.
+
+## Ce qui est en place
+
+- Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.
+- Import par lien : Spotify, YouTube, Deezer. Import par compte : Spotify.
+- Fusion et dédoublonnage (ISRC, puis titre + artiste + durée).
+- Mélange équilibré, goûts communs ou deep cut. Modes Classique et « Qui écoute ça ? ».
+- Saisie tolérante avec suggestions, ou QCM. Bonus de rapidité et de série.
+- Départ audio synchronisé, visualiseur, teinte tirée de la pochette, résumé de partie.
+
+## Limites des services musicaux
+
+| Service | Contrainte | Conséquence dans l'app |
+|---|---|---|
+| Spotify, OAuth | Mode développement : 5 utilisateurs déclarés, propriétaire de l'app abonné Premium | La connexion de compte sert aux tests entre amis ; le lien public est la voie principale |
+| Spotify, API | `popularity` retiré, contenu limité aux playlists de l'utilisateur (février 2026) | La popularité vient du `rank` Deezer |
+| Spotify, lien | Lecture de la page d'intégration, non documentée, environ 100 titres au plus | Peut casser sans préavis ; à faire valider au regard des conditions de Spotify |
+| Deezer | 50 requêtes / 5 s par IP, extraits signés de courte durée | File d'attente, cache de 30 jours, extrait redemandé à chaque manche |
+| YouTube, liste | Sans clé, 15 vidéos par playlist | Définir `YOUTUBE_API_KEY` |
+| YouTube, lecture | L'identifiant de la vidéo est visible par un joueur qui inspecte la page, et masquer le lecteur est contraire aux conditions de YouTube | Option « Sons rares via YouTube », à trancher avant une ouverture au public |
+
+## Organisation
+
+```
+shared/            types et comparaison de textes, communs au client et au serveur
+server/engine/     règles pures : fusion, tirage, score, déroulé d'un salon (room.ts)
+server/providers/  Spotify, YouTube, Deezer
+server/manager.ts  événements Socket.IO, droits, sauvegarde des salons
+server/api.ts      sessions, OAuth, extraits et pochettes
+app/, components/  interface Next.js
+```
+
+L'état d'un salon vit dans un seul processus Node. Avec `REDIS_URL`, il est sauvegardé et une partie reprend après un redémarrage. Pour plusieurs instances, il faudra router chaque salon vers la même (par code).
+
+Avec `DATABASE_URL`, les parties terminées et les jetons OAuth chiffrés (AES-256-GCM) vont dans PostgreSQL. Le schéma se crée au démarrage.
+
+## Tests
+
+```bash
+npm test             # règles, textes, sources, chiffrement
+npm run build && npm run test:e2e   # partie complète ; demande Playwright et ffmpeg
+```
+
+`TEST_REDIS_URL` et `TEST_DATABASE_URL` ajoutent le stockage réel et la reprise après arrêt brutal.

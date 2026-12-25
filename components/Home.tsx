@@ -69,7 +69,7 @@ export function Home() {
     <main className="mx-auto flex min-h-dvh max-w-6xl flex-col px-4 py-5 lg:px-8">
       <Logo large />
       <div className="my-auto grid items-center gap-x-16 gap-y-10 py-10 lg:grid-cols-[1.15fr_1fr]">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-[clamp(2.5rem,6.5vw,4.75rem)] font-extrabold leading-[0.98] tracking-[-0.045em]">
             Vos playlists, un seul blind test.
           </h1>
@@ -85,7 +85,7 @@ export function Home() {
             ))}
           </ul>
         </div>
-        <div className="w-full max-w-md rounded-3xl bg-card p-6 lg:justify-self-end">
+        <div className="w-full min-w-0 max-w-md rounded-3xl bg-card p-6 lg:justify-self-end">
           <form onSubmit={create} className="flex flex-col gap-3">
             <label className="text-sm font-medium text-muted" htmlFor="name">Ton pseudo</label>
             <input id="name" className="field" maxLength={20} value={name} onChange={(e) => setName(e.target.value)} autoComplete="nickname" />

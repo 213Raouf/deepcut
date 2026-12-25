@@ -66,8 +66,10 @@ try {
 
   await ines.page.goto(app.url);
   await ines.page.waitForSelector("text=Crée ton profil musical");
+  assert.ok((await wide(ines)) <= 0, "l'accueil tient dans un téléphone");
   await ines.page.goto(`${app.url}/profil`);
   await ines.page.waitForSelector("text=Tu viens d'où");
+  assert.ok((await wide(ines)) <= 0, "le choix des pays tient dans un téléphone");
   await ines.shot("20-origines-mobile");
   await profile(ines, ["France", "Algérie", "Canada"]);
   await ines.page.waitForFunction(() => {

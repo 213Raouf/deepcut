@@ -88,6 +88,12 @@ try {
   await host.shot("03-lobby");
   await guest.page.screenshot({ path: `${SHOTS}/04-lobby-mobile.png`, fullPage: true });
   assert.equal(await guest.page.locator("button:has-text('Lancer')").count(), 0, "seul l'hôte lance");
+  // Le salon masque ce qui dépasse : on mesure les éléments eux-mêmes, sur un petit téléphone.
+  await guest.page.setViewportSize({ width: 360, height: 740 });
+  const cut = await guest.page.evaluate(() => [...document.querySelectorAll("section, button, input")]
+    .filter((e) => e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 120)));
+  assert.deepEqual(cut, [], "rien n'est coupé à droite");
+  await guest.page.setViewportSize({ width: 390, height: 844 });
 
   await host.page.click("text=Options avancées");
   await host.page.click("text=Sons rares via YouTube");

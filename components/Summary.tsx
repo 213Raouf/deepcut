@@ -45,7 +45,7 @@ export function Summary({ view, onReplay }: { view: RoomView; onReplay: () => vo
         })}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
         {s.nicheExpert && (
           <Award icon={<Gem size={18} />} label="Plus gros connaisseur niche" main={player(s.nicheExpert.playerId)?.name ?? ""}
             sub={`${plural(s.nicheExpert.points, "point")} d'obscurité cumulés`} />
@@ -66,7 +66,7 @@ export function Summary({ view, onReplay }: { view: RoomView; onReplay: () => vo
           : <p className="text-muted">L'hôte peut relancer une partie.</p>}
       </div>
 
-      <div className="mt-12 grid gap-10 lg:grid-cols-[320px_1fr]">
+      <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[320px_minmax(0,1fr)]">
         <section>
           <h2 className="mb-3 text-xl font-bold">Classement</h2>
           <table className="w-full text-left tabular-nums">

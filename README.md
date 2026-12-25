@@ -18,6 +18,10 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 
 [Déployer sur Render](https://render.com/deploy?repo=https://github.com/213Raouf/deepcut) : `render.yaml` crée le serveur et un Redis, sans rien à configurer. Chaque envoi sur `main` met le site à jour. L'offre gratuite s'endort après 15 minutes sans joueur ; le réveil prend environ une minute.
 
+### Démo sans serveur
+
+`node demo/build.mjs` réunit l'interface et le serveur de jeu dans une seule page, `demo/dist/index.html` : adversaires robots, airs du domaine public synthétisés, aucun accès réseau.
+
 ## Ce qui est en place
 
 - Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.

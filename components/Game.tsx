@@ -58,7 +58,7 @@ export function Game({ view, vocab }: { view: RoomView; vocab: Vocabulary | null
   const onResult = (f: GuessFeedback) => setFlash((x) => ({ id: (x?.id ?? 0) + 1, good: f.artist || f.title }));
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl flex-1 gap-x-10 gap-y-4 px-4 pb-6 lg:grid-cols-[1fr_320px] lg:px-8">
+    <div className="mx-auto grid w-full max-w-6xl flex-1 grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-4 px-4 pb-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:px-8">
       {flash && (
         <div key={flash.id} aria-hidden className="pointer-events-none fixed inset-0 z-30 opacity-0"
           style={{ background: flash.good ? "var(--color-good)" : "var(--color-bad)", animation: "flash 420ms ease-out" }} />

@@ -33,7 +33,7 @@ export function Lobby({ view }: { view: RoomView }) {
     <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 lg:px-8 lg:pb-12">
       <Invite code={view.code} />
       <Mix view={view} />
-      <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_360px]">
+      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section>
           <h2 className="mb-4 text-xl font-bold">Joueurs <span className="tabular-nums text-muted">{view.players.length}/8</span></h2>
           <ul className="flex flex-col gap-3">

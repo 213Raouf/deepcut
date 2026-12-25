@@ -14,6 +14,10 @@ Ouvrir http://127.0.0.1:3000. Pour jouer à deux sur la même machine, ouvrir un
 
 En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUBLIC_URL`, puis `npm run build && npm start`, ou `docker compose up --build`.
 
+### En ligne gratuitement, pour tester
+
+[Déployer sur Render](https://render.com/deploy?repo=https://github.com/213Raouf/deepcut) : `render.yaml` crée le serveur et un Redis, sans rien à configurer. Chaque envoi sur `main` met le site à jour. L'offre gratuite s'endort après 15 minutes sans joueur ; le réveil prend environ une minute.
+
 ## Ce qui est en place
 
 - Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.

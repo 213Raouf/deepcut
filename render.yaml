@@ -1,0 +1,29 @@
+# Hébergement gratuit sur Render : https://render.com/deploy?repo=https://github.com/213Raouf/deepcut
+# Le service gratuit s'endort après 15 minutes sans joueur et met environ une minute à se réveiller.
+services:
+  - type: web
+    name: deepcut
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_SECRET
+        generateValue: true
+      # Salons en cours et profils musicaux : conservés quand le service s'endort.
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: deepcut-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: deepcut-redis
+    plan: free
+    region: frankfurt
+    ipAllowList: []

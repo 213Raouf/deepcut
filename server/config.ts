@@ -15,7 +15,7 @@ export const config = {
   production,
   port,
   secret: env.APP_SECRET || "deepcut-dev-secret-ne-pas-utiliser-en-production",
-  publicUrl: (env.PUBLIC_URL || `http://127.0.0.1:${port}`).replace(/\/$/, ""),
+  publicUrl: (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || `http://127.0.0.1:${port}`).replace(/\/$/, ""),
   redisUrl: env.REDIS_URL || null,
   redisPrefix: env.REDIS_PREFIX || "deepcut:",
   databaseUrl: env.DATABASE_URL || null,

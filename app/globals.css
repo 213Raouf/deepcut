@@ -53,6 +53,7 @@ button:not(:disabled), summary { cursor: pointer; }
 }
 
 @keyframes flash { from { opacity: 0.32; } to { opacity: 0; } }
+@keyframes wait { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }
 @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 
 @media (prefers-reduced-motion: reduce) {

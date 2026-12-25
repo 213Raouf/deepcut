@@ -1,6 +1,6 @@
 import {
   DEFAULT_SETTINGS, ERR_NEED_NAME, MAX_PLAYERS, MAX_PLAYLISTS_PER_PLAYER, PLAYER_COLORS,
-  type GuessFeedback, type Phase, type PlaylistView, type PoolView, type ProfileSection, type Provider, type RevealView,
+  type GuessFeedback, type MatchView, type Phase, type PlaylistView, type PoolView, type ProfileSection, type Provider, type RevealView,
   type RoomSettings, type RoomView, type RoundAudio, type RoundChoice, type SummaryView, type TrackSummary,
   type Vocabulary,
 } from "../../shared/types";
@@ -48,6 +48,15 @@ export interface RoomPlayer {
   playlists: RoomPlaylist[];
 }
 
+/** Partie rapide : composée par le serveur, sans hôte, fermée aux nouveaux venus. */
+export interface RoomMatch {
+  kind: MatchView["kind"];
+  /** Ressemblances croisées : joueur → autre joueur. */
+  others: Record<string, MatchView["others"]>;
+}
+
+const MATCH_SETTINGS: Partial<RoomSettings> = { rounds: 8, duration: 12, answer: "choice", youtube: false };
+
 interface PlayedRound {
   pick: PoolTrack;
   answers: Record<string, RoundAnswer>;
@@ -64,6 +73,7 @@ export interface RoomSnapshot {
   rounds: PoolTrack[];
   index: number;
   history: PlayedRound[];
+  match?: RoomMatch | null;
 }
 
 export interface RoomDeps {
@@ -82,6 +92,8 @@ export const READY_TIMEOUT = 7000;
 export const COUNTDOWN = 3200;
 export const NEXT_DELAY = 1200;
 export const REVEAL_MS = 9000;
+/** Plus nerveux en partie rapide. */
+const MATCH_REVEAL_MS = 5000;
 /** Marge pour une réponse envoyée à la dernière seconde. */
 const GRACE = 250;
 const HOST_GRACE = 15_000;
@@ -116,7 +128,9 @@ export class Room {
   /** Incrémenté à chaque changement de partie, pour ignorer les tâches asynchrones périmées. */
   private epoch = 0;
 
-  constructor(readonly code: string, private deps: RoomDeps) {}
+  constructor(readonly code: string, private deps: RoomDeps, readonly match: RoomMatch | null = null) {
+    if (match) this.settings = { ...this.settings, ...MATCH_SETTINGS, rule: match.kind === "style" ? "common" : "balanced" };
+  }
 
   /* ---------- Joueurs ---------- */
 
@@ -131,6 +145,7 @@ export class Room {
       this.connect(existing);
       return existing;
     }
+    if (this.match && this.phase !== "lobby") throw new UserError("Cette partie rapide est déjà lancée.");
     if (!name) throw new UserError(ERR_NEED_NAME);
     if (this.players.length >= MAX_PLAYERS) throw new UserError(`Ce salon est complet (${MAX_PLAYERS} joueurs).`);
     const color = PLAYER_COLORS.find((c) => !this.players.some((p) => p.color === c)) ?? PLAYER_COLORS[0];
@@ -139,7 +154,7 @@ export class Room {
       score: 0, streak: 0, bestStreak: 0, playlists: [],
     };
     this.players.push(player);
-    if (!this.hostId) this.hostId = player.id;
+    if (!this.hostId && !this.match) this.hostId = player.id;
     this.deps.changed(this);
     return player;
   }
@@ -265,6 +280,11 @@ export class Room {
 
   async start(by: string) {
     this.requireHost(by);
+    await this.launch();
+  }
+
+  /** Démarre sans contrôle d'hôte : utilisé par les parties rapides. */
+  async launch() {
     if (this.phase !== "lobby") throw new UserError("La partie est déjà lancée.");
     const pool = this.pool();
     const owners = this.players.filter((p) => p.playlists.length).map((p) => p.id);
@@ -469,7 +489,7 @@ export class Room {
     const pick = this.rounds[this.index]!;
     const round: PlayedRound = { pick, answers: Object.fromEntries(this.answers), points: {} };
     for (const p of this.players) {
-      const r = scoreRound(this.answers.get(p.id), this.settings.duration * 1000, p.streak);
+      const r = scoreRound(this.answers.get(p.id), this.settings.duration * 1000, p.streak, !!this.match);
       p.score += r.points;
       p.streak = r.streak;
       p.bestStreak = Math.max(p.bestStreak, r.streak);
@@ -478,8 +498,9 @@ export class Room {
     this.history.push(round);
     this.played.add(pick.track.id);
     this.phase = "reveal";
-    this.nextAt = Date.now() + REVEAL_MS;
-    this.later(REVEAL_MS, () => this.advance());
+    const pause = this.match ? MATCH_REVEAL_MS : REVEAL_MS;
+    this.nextAt = Date.now() + pause;
+    this.later(pause, () => this.advance());
     this.deps.changed(this);
   }
 
@@ -495,7 +516,10 @@ export class Room {
     this.deps.finished(this);
   }
 
-  private abort(notice: string) {
+  /** Musique du monde : le son ne vient de personne en particulier. */
+  private ownersOf = (p: PoolTrack) => (this.match?.kind === "world" ? [] : p.owners);
+
+  abort(notice: string) {
     this.epoch++;
     this.phase = "lobby";
     this.notice = notice;
@@ -556,7 +580,7 @@ export class Room {
     return {
       title: t.title, artist: label(t), album: t.album ?? null, year: t.year ?? null,
       coverUrl: this.deps.coverUrl(t.coverUrl), popularity: t.popularity ?? null,
-      owners: pick.owners, origins: pick.origins, links: t.links, nextAt: this.nextAt,
+      owners: this.ownersOf(pick), origins: pick.origins, links: t.links, nextAt: this.nextAt,
       results: this.players.map((p) => {
         const a = answers[p.id];
         const ms = Math.min(a?.artistMs ?? Infinity, a?.titleMs ?? Infinity, a?.choiceOk ? a.choiceMs! : Infinity);
@@ -576,7 +600,7 @@ export class Room {
     const tracks = this.history.map(({ pick, answers }): TrackSummary => ({
       title: pick.track.title, artist: label(pick.track),
       coverUrl: this.deps.coverUrl(pick.track.coverUrl), popularity: pick.track.popularity ?? null,
-      owners: pick.owners,
+      owners: this.ownersOf(pick),
       foundBy: this.players.filter((p) => foundTrack(answers[p.id])).map((p) => p.id),
     }));
     const obscurity = (pop: number | null) => 100 - (pop ?? 0);
@@ -610,6 +634,7 @@ export class Room {
     const track = this.rounds[this.index]?.track;
     return {
       code: this.code, phase: this.phase, settings: this.settings,
+      match: this.match && { kind: this.match.kind, others: this.match.others[playerId] ?? {} },
       players: this.players.map((p) => {
         const a = this.answers.get(p.id);
         const any = !!a && Object.keys(a).length > 0;
@@ -649,12 +674,12 @@ export class Room {
     return {
       code: this.code, hostId: this.hostId, settings: this.settings, phase: this.phase,
       players: this.players, played: [...this.played], rounds: this.rounds, index: this.index,
-      history: this.history,
+      history: this.history, match: this.match,
     };
   }
 
   static restore(s: RoomSnapshot, deps: RoomDeps): Room {
-    const room = new Room(s.code, deps);
+    const room = new Room(s.code, deps, s.match ?? null);
     room.hostId = s.hostId;
     room.settings = s.settings;
     room.players = s.players.map((p) => ({ ...p, connected: false }));
@@ -670,5 +695,9 @@ export class Room {
   resume() {
     if (this.phase === "loading" || this.phase === "playing") void this.loadRound(this.index);
     else if (this.phase === "reveal") this.advance();
+    else if (this.match && this.phase === "lobby") {
+      if (this.pool().length) void this.launch();
+      else this.abort("La partie a été interrompue. Relance une recherche.");
+    }
   }
 }

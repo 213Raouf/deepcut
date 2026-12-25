@@ -1,6 +1,6 @@
 # Deepcut
 
-Blind test multijoueur construit à partir des playlists des joueurs. Cette version couvre la phase 1 (MVP) du cahier des charges.
+Blind test multijoueur construit à partir des playlists des joueurs, ou de leur profil musical. Cette version couvre la phase 1 (MVP) du cahier des charges.
 
 ## Démarrer
 
@@ -19,6 +19,8 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 - Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.
 - Import par lien : Spotify, YouTube, Deezer. Import par compte : Spotify.
 - Import d'un compte entier, découpé en sections que le joueur active ou coupe : profil Deezer par lien (sans connexion), compte Spotify connecté, profil Last.fm (`LASTFM_API_KEY`). Un compte est échantillonné : 20 artistes, 10 albums et 8 playlists au plus, tirés au hasard.
+- Profil musical sans compte : pays et scènes d'origine, puis artistes à swiper avec l'extrait de leur titre le plus connu. Les propositions s'adaptent à chaque réponse (`server/engine/taste.ts`).
+- Partie rapide : « Mon style » réunit des joueurs aux goûts proches, « Mondial » tout le monde. 8 sons, QCM, score surtout à la vitesse (`server/engine/matchmaking.ts`).
 - Fusion et dédoublonnage (ISRC, puis titre + artiste + durée).
 - Mélange équilibré, goûts communs ou deep cut. Modes Classique et « Qui écoute ça ? ».
 - Saisie tolérante avec suggestions, ou QCM. Bonus de rapidité et de série.
@@ -51,6 +53,14 @@ app/, components/  interface Next.js
 L'état d'un salon vit dans un seul processus Node. Avec `REDIS_URL`, il est sauvegardé et une partie reprend après un redémarrage. Pour plusieurs instances, il faudra router chaque salon vers la même (par code).
 
 Avec `DATABASE_URL`, les parties terminées et les jetons OAuth chiffrés (AES-256-GCM) vont dans PostgreSQL. Le schéma se crée au démarrage.
+
+Le profil musical suit la session du navigateur (cookie de 180 jours) : sans `DATABASE_URL` ni `REDIS_URL`, il disparaît au redémarrage. Les pays choisis peuvent révéler une origine : ils ne sont jamais envoyés aux autres joueurs, et « Effacer mon profil » supprime tout. À couvrir dans la politique de confidentialité avant une ouverture au public.
+
+La file d'attente des parties rapides vit elle aussi dans un seul processus.
+
+### Ajouter des artistes
+
+Modifier `scripts/scenes.txt`, puis `npx tsx scripts/build-scenes.ts`. Le script associe chaque nom à l'artiste Deezer homonyme le plus suivi : vérifier les noms courants, une erreur d'homonyme est possible.
 
 ## Tests
 

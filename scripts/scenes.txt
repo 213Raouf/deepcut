@@ -1,0 +1,29 @@
+fr|France|rap:Booba,PNL,Nekfeu,SCH,Damso,Laylow,Ninho,Jul,IAM,Freeze Corleone;chanson:Stromae,Édith Piaf,Francis Cabrel,Zaho de Sagazan;pop:Angèle,Aya Nakamura,Clara Luciani;electro:Daft Punk,Justice,Kavinsky;rock:Téléphone,Noir Désir
+dz|Algérie|rai:Cheb Hasni,Khaled,Cheb Mami,Cheb Bilal,Zahouania;rap:Soolking,Djalil Palermo,Didine Canon 16,Flenn,L'Algérino,Phobia Isaac;chaabi:Dahmane El Harrachi,El Hachemi Guerouabi;kabyle:Idir,Lounès Matoub,Takfarinas;folk:Souad Massi;rock:Rachid Taha
+ma|Maroc|rap:ElGrandeToto,Dizzy DROS,7liwa,Draganov,Tagne,Stormy;pop:Saad Lamjarred,Hatim Ammor,Douzi,Manal;chaabi:Najat Atabou,Daoudi;gnawa:Hamid El Kasri;folk:Oum,Nass El Ghiwane
+tn|Tunisie|rap:Balti,Samara,Klay BBJ,A.L.A,Sanfara;pop:Saber Rebai,Latifa,E M E L;electro:Deena Abdelwahed
+ca|Canada|rap:Drake,Tory Lanez,NAV,bbno$;rnb:The Weeknd,PARTYNEXTDOOR,Daniel Caesar;pop:Justin Bieber,Shawn Mendes,Carly Rae Jepsen;rock:Arcade Fire,Neil Young,Mac DeMarco;electro:KAYTRANADA,deadmau5
+qc|Québec|rap:Loud,FouKi,Souldia,Koriass,Enima,Dead Obies;chanson:Céline Dion,Charlotte Cardin,Cœur de pirate,Robert Charlebois,Jean Leloup;rock:Les Cowboys Fringants,Karkwa;folk:Les Colocs
+be|Belgique|rap:Hamza,Caballero,Roméo Elvis,Isha,L'Or du Commun;chanson:Jacques Brel;pop:Lost Frequencies,Selah Sue;rock:Girls in Hawaii,dEUS;electro:Charlotte de Witte,Amelie Lens
+ch|Suisse|rap:Di-Meh,Slimka,Makala,Loredana;pop:Stephan Eicher,Bastian Baker;rock:Sophie Hunger,Young Gods
+sn|Sénégal|mbalax:Youssou N'Dour,Wally B. Seck,Viviane Chidid,Thione Seck;rap:Dip Doundou Guiss,Nix,Daara J Family;folk:Ismaël Lô,Baaba Maal;afro:Akon,Orchestra Baobab
+ml|Mali|folk:Salif Keita,Ali Farka Touré,Toumani Diabaté,Oumou Sangaré,Fatoumata Diawara,Amadou & Mariam;rock:Tinariwen,Songhoy Blues;rap:Iba One,Sidiki Diabaté
+ci|Côte d'Ivoire|afro:Magic System,DJ Arafat,Serge Beynaud,Himra,Debordo Leekunfa;reggae:Alpha Blondy,Tiken Jah Fakoly;rap:Kiff No Beat,Suspect 95,Didi B
+cd|Congo|rumba:Fally Ipupa,Koffi Olomide,Papa Wemba,Ferre Gola,Franco;rap:GIMS,Youssoupha,Dadju,Tiakola;pop:Innoss'B
+cm|Cameroun|afro:Locko,Charlotte Dipanda,Tenor,Mr. Leo;jazz:Manu Dibango,Richard Bona;rap:Stanley Enow,Maahlox Le Vibeur
+ng|Nigeria|afro:Burna Boy,Wizkid,Davido,Tems,Rema,Asake,Fela Kuti,Ayra Starr;rnb:Omah Lay;rap:Olamide
+cv|Cap-Vert et Portugal|folk:Cesária Évora,Mayra Andrade;fado:Amália Rodrigues,Mariza;rap:Plutónio,Dino D'Santiago,ProfJam,Wet Bed Gang;pop:David Carreira
+ht|Antilles et Haïti|kompa:Carimi,Tabou Combo,Joé Dwèt Filé;zouk:Kassav',Jocelyne Beroard,Fanny J;dancehall:Kalash,Admiral T,Krys;rap:Meryl
+us|États-Unis|rap:Kendrick Lamar,Travis Scott,Nas,Playboi Carti,Summrs,Tyler\, The Creator,Future,2Pac;rnb:SZA,Beyoncé,Frank Ocean;pop:Taylor Swift,Michael Jackson;rock:Nirvana,The Strokes;country:Johnny Cash;jazz:Miles Davis
+uk|Royaume-Uni|rap:Dave,Central Cee,Skepta,Little Simz,Stormzy;rock:Arctic Monkeys,Oasis,Radiohead,Queen;pop:Dua Lipa,Adele;electro:Fred again..,The Prodigy,Aphex Twin
+es|Espagne|flamenco:Rosalía,Camarón De La Isla,Paco de Lucía;pop:Quevedo,Aitana,Enrique Iglesias;rap:C. Tangana,Morad,SFDK;rock:Héroes Del Silencio
+it|Italie|pop:Måneskin,Laura Pausini,Eros Ramazzotti,Mahmood;rap:Sfera Ebbasta,Capo Plaza,Baby Gang,Marracash;chanson:Lucio Battisti,Lucio Dalla;electro:Giorgio Moroder
+de|Allemagne|rap:Capital Bra,Apache 207,Haftbefehl,Ufo361;electro:Kraftwerk,Paul Kalkbrenner,Boris Brejcha;rock:Rammstein,Scorpions;pop:Nena
+tr|Turquie|pop:Tarkan,Sezen Aksu,Mabel Matiz;rap:Ezhel,Ceza,Ben Fero;folk:Barış Manço,Neşet Ertaş;rock:Duman,Altın Gün
+eg|Égypte et Liban|pop:Amr Diab,Nancy Ajram,Elissa,Sherine;classique arabe:Umm Kulthum,Warda,Fairuz,Abdel Halim Hafez;rap:Wegz,Marwan Pablo,Marwan Moussa;rock:Mashrou' Leila,Cairokee
+br|Brésil|funk:Anitta,MC Kevin o Chris,Ludmilla;bossa:João Gilberto,Antônio Carlos Jobim,Gilberto Gil,Seu Jorge;rap:Racionais MC's,Matuê,Emicida;pop:Marília Mendonça
+la|Amérique latine|reggaeton:Bad Bunny,KAROL G,J Balvin,Daddy Yankee,Rauw Alejandro;pop:Shakira;corridos:Peso Pluma,Natanael Cano;salsa:Celia Cruz,Marc Anthony;rap:Bizarrap,Duki;rock:Soda Stereo
+jm|Jamaïque|reggae:Bob Marley & The Wailers,Burning Spear,Chronixx,Original Koffee,Damian Marley;dancehall:Sean Paul,Vybz Kartel,Popcaan,Shenseea
+kr|Corée|kpop:BTS,BLACKPINK,NewJeans,Stray Kids,IU,BIGBANG;rap:Jay Park,Epik High;rnb:DEAN
+jp|Japon|pop:YOASOBI,Kenshi Yonezu,Fujii Kaze,Hikaru Utada;rock:ONE OK ROCK,RADWIMPS;citypop:Mariya Takeuchi,Tatsuro Yamashita;rap:Nujabes,Creepy Nuts;electro:Ryuichi Sakamoto
+in|Inde et Pakistan|bollywood:Arijit Singh,A.R. Rahman,Shreya Ghoshal,Lata Mangeshkar;punjabi:Diljit Dosanjh,Sidhu Moose Wala,AP Dhillon,Karan Aujla;rap:Badshah;folk:Nusrat Fateh Ali Khan,Atif Aslam

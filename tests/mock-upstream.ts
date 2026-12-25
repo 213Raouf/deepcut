@@ -42,6 +42,9 @@ const RARE = [
   { title: "Loop Sans Nom", artist: "Oslo Tapes", spotifyPreview: false },
 ];
 
+const SEED_IDS = (JSON.parse(readFileSync("shared/scenes.json", "utf8")) as { artists: { id: string }[] }[])
+  .flatMap((s) => s.artists.map((a) => a.id));
+
 const pick = (...i: number[]) => i.map((n) => CATALOG[n]!);
 export const MOCK_LINKS = {
   spotify: "https://open.spotify.com/playlist/mockUnderground0000001",
@@ -118,6 +121,14 @@ export async function startMock(port = 0): Promise<{ server: Server; base: strin
     if (path === "/deezer/user/777/albums") return send({ data: [{ id: 2, title: "Laque", cover_xl: cover(CATALOG[18]!) }, { id: 3, title: "Retiré", available: false }] });
     if (path === "/deezer/album/2/tracks") return send({ data: pick(18, 19).map(deezer).map(({ album: _, ...t }) => t) });
     if (path === "/deezer/user/777/playlists") return send({ data: [{ id: 555 }, { id: 556, is_loved_track: true }] });
+    // Artistes réels du catalogue de départ : titres et voisins fictifs, mais stables.
+    if ((m = path.match(/^\/deezer\/artist\/(\d+)\/(top|related)$/))) {
+      const at = SEED_IDS.indexOf(m[1]!), n = at < 0 ? Number(m[1]) % 18 : at % 18;
+      if (m[2] === "related") {
+        return send({ data: Array.from({ length: 8 }, (_, i) => ({ id: 9_000_000 + Number(m![1]) % 1000 * 10 + i, name: `Voisin ${i + 1} de ${m![1]}` })) });
+      }
+      return send({ data: pick(n, n + 1, n + 2).map((t) => ({ ...deezer(t), contributors: [{ id: Number(m![1]), name: t.artist, picture_xl: cover(t) }] })) });
+    }
     if (path === "/deezer/user/404") return send({ error: { code: 800, message: "no data" } });
 
     if (path === "/lastfm/2.0/") {

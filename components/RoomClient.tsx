@@ -11,6 +11,7 @@ import { useRoom } from "@/lib/useRoom";
 import { Game } from "./Game";
 import { Lobby } from "./Lobby";
 import { Logo } from "./Logo";
+import { MatchIntro } from "./MatchIntro";
 import { Summary } from "./Summary";
 import { ErrorText } from "./ui";
 
@@ -53,6 +54,7 @@ export function RoomClient({ code }: { code: string }) {
       {playing && <SoundGate />}
       {view.phase === "finished" ? <Summary view={view} onReplay={() => void request("game:reset").catch(() => {})} />
         : playing ? <Game view={view} vocab={vocab} />
+        : view.match ? <MatchIntro view={view} />
         : <Lobby view={view} />}
     </div>
   );

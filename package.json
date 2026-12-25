@@ -14,7 +14,7 @@
     "start": "NODE_ENV=production node dist/server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "tsx tests/api.e2e.ts && tsx tests/e2e.ts"
+    "test:e2e": "tsx tests/api.e2e.ts && tsx tests/e2e.ts && tsx tests/match.e2e.ts"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^6.0.0",

@@ -112,6 +112,45 @@ export async function deezerProfile(id: string): Promise<Profile> {
   }, "Ce profil Deezer est vide ou privé. Rends-le public dans tes réglages Deezer, ou colle une playlist.");
 }
 
+/** Titres phares d'un artiste, sans leurs extraits, qui expirent. */
+export async function artistTracks(id: string): Promise<Track[]> {
+  const key = `dz:top:${id}`;
+  const hit = await cache.get<Track[]>(key);
+  if (hit) return hit;
+  const tracks = (await library<DeezerTrack>(`/artist/${id}/top`, 15)).map(fromLibrary)
+    .filter((t) => t.checked).map(({ previewUrl: _, ...t }) => t);
+  await cache.set(key, tracks, DAY);
+  return tracks;
+}
+
+/** Photo et extrait du titre le plus connu, pour une carte à swiper. */
+export async function artistClip(id: string): Promise<{ title: string; preview: string | null; picture: string | null } | null> {
+  const key = `dz:clip:${id}`;
+  const hit = await cache.get<{ title: string; preview: string | null; picture: string | null }>(key);
+  if (hit) return hit;
+  type Top = DeezerTrack & { contributors?: { id: number; picture_xl?: string }[] };
+  const list = await library<Top>(`/artist/${id}/top`, 5);
+  const track = list.find((t) => t.preview) ?? list[0];
+  if (!track) return null;
+  const clip = {
+    title: track.title, preview: track.preview || null,
+    picture: list.flatMap((t) => t.contributors ?? []).find((c) => String(c.id) === id)?.picture_xl ?? track.album?.cover_xl ?? null,
+  };
+  // Les adresses d'extraits sont valables un quart d'heure.
+  await cache.set(key, clip, 480);
+  return clip;
+}
+
+export async function relatedArtists(id: string): Promise<{ id: string; name: string }[]> {
+  const key = `dz:related:${id}`;
+  const hit = await cache.get<{ id: string; name: string }[]>(key);
+  if (hit) return hit;
+  const list = (await library<{ id: number; name: string }>(`/artist/${id}/related`, 15))
+    .map((a) => ({ id: String(a.id), name: a.name }));
+  await cache.set(key, list, 30 * DAY);
+  return list;
+}
+
 /** Titres phares d'un artiste connu seulement par son nom (Spotify, Last.fm). */
 export async function tracksByArtistName(name: string): Promise<Track[]> {
   const key = `dz:artist:${compact(name)}`;

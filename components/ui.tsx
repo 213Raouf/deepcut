@@ -88,6 +88,12 @@ export const names = (ids: string[], players: PlayerView[]) =>
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
+const STYLES: Record<string, string> = {
+  rnb: "R&B", rai: "Raï", chaabi: "Chaâbi", kpop: "K-pop", citypop: "City pop", bossa: "Bossa nova", rumba: "Rumba congolaise",
+  afro: "Afro", electro: "Électro", funk: "Funk brésilien", folk: "Folk et traditions", gnawa: "Gnaoua",
+};
+export const styleLabel = (s: string) => STYLES[s] ?? s[0]!.toUpperCase() + s.slice(1);
+
 export function nicheLabel(popularity: number | null): string {
   if (popularity === null) return "Introuvable au catalogue";
   if (popularity < 20) return "Très obscur";

@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import type { RoomSettings } from "../shared/types";
 import type { RoundAnswer } from "./engine/scoring";
+import type { Taste } from "./engine/taste";
 import type { Track } from "./engine/track";
+import { cache } from "./cache";
 import { config } from "./config";
 import { decrypt, encrypt } from "./crypto";
 
@@ -28,7 +30,8 @@ const memoryAccounts = new Map<string, string>();
 
 export async function initDb() {
   if (!pool) return;
-  await pool.query(readFileSync("server/schema.sql", "utf8"));
+  // Requête unique, donc une seule transaction : le verrou évite que deux instances créent les tables en même temps.
+  await pool.query(`SELECT pg_advisory_xact_lock(7337);\n${readFileSync("server/schema.sql", "utf8")}`);
   console.log("[postgres] connecté");
 }
 
@@ -64,6 +67,24 @@ export async function saveAccount(userId: string, a: OAuthAccount) {
 export async function deleteAccount(userId: string) {
   memoryAccounts.delete(userId);
   await pool?.query("DELETE FROM connected_accounts WHERE user_id = $1 AND provider = 'spotify'", [userId]);
+}
+
+const TASTE_TTL = 180 * 86_400;
+
+export async function loadTaste(userId: string): Promise<Taste | null> {
+  if (!pool) return cache.get<Taste>(`taste:${userId}`);
+  const { rows } = await pool.query("SELECT data FROM taste_profiles WHERE user_id = $1", [userId]);
+  return rows[0]?.data ?? null;
+}
+
+export async function storeTaste(userId: string, t: Taste) {
+  // Un profil remis à zéro est effacé, pas conservé vide.
+  const empty = !t.swipes.length && !t.scenes.length;
+  if (!pool) return empty ? cache.del(`taste:${userId}`) : cache.set(`taste:${userId}`, t, TASTE_TTL);
+  if (empty) return void (await pool.query("DELETE FROM taste_profiles WHERE user_id = $1", [userId]));
+  await pool.query(
+    `INSERT INTO taste_profiles (user_id, data) VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET data = $2, updated_at = now()`, [userId, t]);
 }
 
 export async function saveGame(g: FinishedGame) {

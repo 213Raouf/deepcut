@@ -3,7 +3,7 @@ import { Check, ChevronDown, Copy, Crown, Loader2, Plus, Share2, Trash2, UserX }
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { fetchSession, request, type SessionInfo } from "@/lib/socket";
 import {
-  MAX_PLAYLISTS_PER_PLAYER, type BlendRule, type PlayerView, type PlaylistView, type RoomSettings, type RoomView,
+  MAX_PLAYLISTS_PER_PLAYER, type BlendRule, type PlayerView, type PlaylistView, type RoomSettings, type RoomView, type TasteView,
 } from "@/shared/types";
 import { BlendStrip } from "./BlendStrip";
 import { Avatar, ErrorText, plural, ProviderBadge, SECTIONS, Segmented, Toggle } from "./ui";
@@ -213,15 +213,23 @@ function AddPlaylist({ disabled, code, first }: { disabled: boolean; code: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [session, setSession] = useState<SessionInfo | null>(null);
+  const [likes, setLikes] = useState(0);
 
   useEffect(() => {
     fetchSession().then(setSession, () => null);
+    request<TasteView>("taste:get").then((t) => setLikes(t.likes.length), () => null);
     const q = new URLSearchParams(location.search).get("spotify");
     if (!q) return;
     if (q === "refus") setError("Connexion Spotify annulée.");
     if (q === "erreur") setError("Spotify a refusé la connexion. Tant que l'app est en mode développement, seuls les comptes déclarés y ont accès : utilise un lien.");
     history.replaceState(null, "", location.pathname);
   }, []);
+
+  async function addTaste() {
+    setBusy(true);
+    await request("playlist:taste").then(() => setError(null), (e: Error) => setError(e.message));
+    setBusy(false);
+  }
 
   async function add(e: FormEvent) {
     e.preventDefault();
@@ -253,6 +261,11 @@ function AddPlaylist({ disabled, code, first }: { disabled: boolean; code: strin
           Une playlist publique Spotify, YouTube ou Deezer. Ou ton profil Deezer{session?.lastfm && " ou Last.fm"}, pour
           tout importer d'un coup : favoris, artistes suivis, albums.
         </p>
+      )}
+      {likes > 0 && (
+        <button className="btn-quiet bg-line text-sm" disabled={disabled || busy} onClick={() => void addTaste()}>
+          Utiliser mon profil musical ({plural(likes, "artiste")})
+        </button>
       )}
       {session?.spotify.enabled && (session.spotify.connected
         ? <SpotifySources name={session.spotify.name} disabled={disabled} onError={setError} onGone={() => setSession({ ...session, spotify: { ...session.spotify, connected: false } })} />

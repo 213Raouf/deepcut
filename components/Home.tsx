@@ -1,14 +1,15 @@
 "use client";
-import { Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, Zap } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { unlockAudio } from "@/lib/audio";
 import { loadName, saveName } from "@/lib/player-name";
 import { getSocket, request } from "@/lib/socket";
-import { PLAYER_COLORS } from "@/shared/types";
+import { PLAYER_COLORS, type TasteView } from "@/shared/types";
 import { BlendStrip } from "./BlendStrip";
 import { Logo } from "./Logo";
-import { ErrorText } from "./ui";
+import { ErrorText, plural, styleLabel } from "./ui";
 
 /* Illustration : trois playlists qui arrivent l'une après l'autre dans le bac commun. */
 const DEMO = [
@@ -31,11 +32,13 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  const [taste, setTaste] = useState<TasteView | null>(null);
 
   useEffect(() => {
     setName(loadName());
     const s = getSocket();
     if (s.connected) s.emit("room:leave");
+    request<TasteView>("taste:get").then(setTaste, () => null);
     const timers = [setTimeout(() => setStep(1), 900), setTimeout(() => setStep(2), 2000)];
     return () => timers.forEach(clearTimeout);
   }, []);
@@ -89,6 +92,10 @@ export function Home() {
             <button className="btn-primary min-h-16 text-xl" disabled={busy}>
               {busy && <Loader2 size={20} className="animate-spin" />}Créer un salon
             </button>
+            <button type="button" className="btn-quiet min-h-14 bg-line text-lg" onClick={() => {
+              if (name.trim()) saveName(name.trim());
+              router.push("/jouer");
+            }}><Zap size={19} /> Partie rapide</button>
             <ErrorText>{error}</ErrorText>
           </form>
           <form onSubmit={join} className="mt-5 border-t border-line pt-5">
@@ -100,7 +107,17 @@ export function Home() {
               <button className="btn-quiet min-h-12 bg-line" disabled={code.length !== 6}>Rejoindre</button>
             </div>
           </form>
-          <p className="mt-5 text-sm text-muted">Pas de compte à créer. De 1 à 8 joueurs.</p>
+          <Link href="/profil" className="mt-5 flex min-h-14 items-center gap-3 border-t border-line pt-5">
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{taste?.swipes ? "Ton profil musical" : "Crée ton profil musical"}</span>
+              <span className="block truncate text-sm text-muted">
+                {taste?.styles.length
+                  ? `${taste.styles.slice(0, 2).map((s) => styleLabel(s.style)).join(", ")} · ${plural(taste.likes.length, "artiste")}`
+                  : "Swipe des artistes, on trouve des joueurs comme toi."}
+              </span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-muted" />
+          </Link>
         </div>
       </div>
     </main>

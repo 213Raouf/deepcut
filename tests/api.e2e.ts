@@ -1,7 +1,7 @@
 /** Connexion Spotify, sessions et protections, sans navigateur. Prérequis : `npm run build`. */
 import assert from "node:assert/strict";
 import { io, type Socket } from "socket.io-client";
-import type { Ack, RoomView } from "../shared/types";
+import type { Ack, ArtistCard, RoomView, TasteView } from "../shared/types";
 import { startMock } from "./mock-upstream";
 import { TestApp } from "./test-app";
 
@@ -158,6 +158,50 @@ try {
   await noe.ask("game:reset");
   await until("retour au lobby", () => noe.view?.phase === "lobby");
   step("réponse avant le départ refusée, partie annulable");
+
+  // Profil musical et partie rapide.
+  await refused(noe.ask("match:join", { kind: "style", name: "Noé" }), /Aime d'abord 5 artistes/);
+  const seen = await noe.ask<TasteView>("taste:scenes", { scenes: ["dz", "inconnue"] });
+  assert.ok(seen.ok && seen.data.scenes.join() === "dz", "scènes inconnues ignorées");
+  const deck = await noe.ask<ArtistCard[]>("taste:deal");
+  assert.ok(deck.ok && deck.data.length === 3 && deck.data.every((c) => c.clip && c.picture?.startsWith("/api/cover/")), JSON.stringify(deck));
+  await refused(noe.ask("taste:swipe", { id: "jamais-propose", liked: true }), /plus valable/);
+  const stack = [...deck.data];
+  for (let i = 0; i < 6; i++) {
+    const r = await noe.ask<{ view: TasteView; card: ArtistCard }>("taste:swipe", { id: stack.shift()!.id, liked: true });
+    assert.ok(r.ok);
+    stack.push(r.data.card);
+  }
+  await new Promise((r) => setTimeout(r, 800));
+  await app.crash();
+  await app.boot();
+  await noe.open();
+  const kept = await noe.ask<TasteView>("taste:get");
+  assert.ok(kept.ok && kept.data.likes.length === (mock.env.REDIS_URL || mock.env.DATABASE_URL ? 6 : 0), JSON.stringify(kept));
+  step("profil musical : cartes imposées par le serveur, conservées après un redémarrage");
+
+  if (kept.data.ready) {
+    let found = "";
+    noe.socket.on("match:found", (p: { code: string }) => (found = p.code));
+    await refused(noe.ask("match:solo"), /terminée/);
+    assert.ok((await noe.ask("match:join", { kind: "style", name: "Noé" })).ok);
+    assert.ok((await noe.ask("match:solo")).ok);
+    await until("partie rapide", () => !!found && noe.view?.code === found);
+    assert.equal(noe.view!.match?.kind, "style");
+    assert.ok(!noe.view!.players.some((p) => p.isHost), "pas d'hôte");
+    await refused(noe.ask("game:start"), /hôte/);
+    await refused(noe.ask("room:settings", { mode: "classic", rounds: 3, answer: "choice", rule: "niche" }), /hôte/);
+    await refused(noe.ask("playlist:link", { url: "https://www.deezer.com/fr/playlist/555" }), /automatiquement/);
+    await ines.open();
+    await ines.ask("taste:scenes", { scenes: ["ma"] });
+    await ines.ask("room:join", { code: found, name: "Inès" });
+    await until("Inès dans le salon", () => ines.view?.code === found);
+    assert.ok(!JSON.stringify([noe.view, ines.view]).includes("scenes"), "les origines ne sont jamais envoyées aux autres");
+    step("partie rapide sans hôte, réglages verrouillés, origines privées");
+  }
+  const cleared = await noe.ask<TasteView>("taste:reset");
+  assert.ok(cleared.ok && !cleared.data.likes.length && !cleared.data.scenes.length);
+  step("profil musical effacé à la demande");
 
   assert.equal((await noe.get("/api/spotify/disconnect", { method: "POST" })).status, 200);
   assert.equal((await (await noe.get("/api/session")).json()).spotify.connected, false);

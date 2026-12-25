@@ -15,6 +15,13 @@ CREATE TABLE IF NOT EXISTS connected_accounts (
   PRIMARY KEY (user_id, provider)
 );
 
+-- Artistes aimés ou écartés, et scènes choisies. Lié à la session, supprimable par le joueur.
+CREATE TABLE IF NOT EXISTS taste_profiles (
+  user_id     text PRIMARY KEY,
+  data        jsonb NOT NULL,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS tracks (
   id               text PRIMARY KEY,
   isrc             text,

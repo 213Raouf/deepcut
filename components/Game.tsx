@@ -221,16 +221,18 @@ function Reveal({ view, reveal }: { view: RoomView; reveal: RevealView }) {
           {[reveal.album, reveal.year, nicheLabel(reveal.popularity)].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <div className="flex items-center gap-2.5 rounded-full bg-card py-1.5 pl-1.5 pr-4">
-        <span className="flex -space-x-2">{owners.map((p) => <Avatar key={p.id} player={{ ...p, connected: true }} size={30} />)}</span>
-        <span className="text-sm">
-          Apporté par <strong>{names(reveal.owners, view.players)}</strong>
-          {origin && <span className="text-muted">, {SECTIONS[origin].origin}</span>}
-        </span>
-        {mine?.who !== null && mine && (mine.who
-          ? <Check size={17} className="text-good" aria-label="Bien deviné" />
-          : <X size={17} className="text-bad" aria-label="Raté" />)}
-      </div>
+      {owners.length > 0 && (
+        <div className="flex items-center gap-2.5 rounded-full bg-card py-1.5 pl-1.5 pr-4">
+          <span className="flex -space-x-2">{owners.map((p) => <Avatar key={p.id} player={{ ...p, connected: true }} size={30} />)}</span>
+          <span className="text-sm">
+            Apporté par <strong>{names(reveal.owners, view.players)}</strong>
+            {origin && <span className="text-muted">, {SECTIONS[origin].origin}</span>}
+          </span>
+          {mine?.who !== null && mine && (mine.who
+            ? <Check size={17} className="text-good" aria-label="Bien deviné" />
+            : <X size={17} className="text-bad" aria-label="Raté" />)}
+        </div>
+      )}
       {links.length > 0 && (
         <div className="flex flex-wrap justify-center gap-x-5 gap-y-1">
           {links.map(([p, href]) => (

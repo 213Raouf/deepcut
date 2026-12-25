@@ -45,6 +45,36 @@ export const PLAYER_COLORS = [
   "#FFD255", "#FF8FC2", "#4FE0B5", "#8FA6FF",
 ] as const;
 
+/** Partie rapide : entre joueurs aux goûts proches, ou sur des artistes du monde entier. */
+export type MatchKind = "style" | "world";
+
+export interface MatchView {
+  kind: MatchKind;
+  /** Ressemblance avec chaque autre joueur, en pourcentage, et artistes aimés en commun. */
+  others: Record<string, { affinity: number; artists: string[] }>;
+}
+
+export interface TasteView {
+  scenes: string[];
+  allScenes: { id: string; label: string }[];
+  likes: { id: string; name: string }[];
+  swipes: number;
+  styles: { style: string; share: number }[];
+  /** Assez d'artistes aimés pour jouer « Mon style ». */
+  ready: boolean;
+  minLikes: number;
+}
+
+export interface ArtistCard {
+  id: string;
+  name: string;
+  style: string;
+  scene: string;
+  reason: string;
+  picture: string | null;
+  clip: { title: string; url: string } | null;
+}
+
 export type Phase = "lobby" | "preparing" | "loading" | "playing" | "reveal" | "finished";
 
 export interface PlaylistView {
@@ -155,6 +185,7 @@ export interface RoomView {
   code: string;
   phase: Phase;
   settings: RoomSettings;
+  match: MatchView | null;
   players: PlayerView[];
   pool: PoolView;
   preparing: { done: number; total: number } | null;
@@ -183,6 +214,16 @@ export interface ClientEvents {
   "room:settings": (p: Partial<RoomSettings>, ack: (r: Ack) => void) => void;
   "playlist:link": (p: { url: string }, ack: (r: Ack<PlaylistView>) => void) => void;
   "playlist:spotify": (p: { source: string }, ack: (r: Ack<PlaylistView>) => void) => void;
+  "playlist:taste": (ack: (r: Ack<PlaylistView>) => void) => void;
+  "taste:get": (ack: (r: Ack<TasteView>) => void) => void;
+  "taste:scenes": (p: { scenes: string[] }, ack: (r: Ack<TasteView>) => void) => void;
+  "taste:deal": (ack: (r: Ack<ArtistCard[]>) => void) => void;
+  "taste:swipe": (p: { id: string; liked: boolean }, ack: (r: Ack<{ view: TasteView; card: ArtistCard | null }>) => void) => void;
+  "taste:undo": (ack: (r: Ack<TasteView>) => void) => void;
+  "taste:reset": (ack: (r: Ack<TasteView>) => void) => void;
+  "match:join": (p: { kind: MatchKind; name: string }, ack: (r: Ack) => void) => void;
+  "match:solo": (ack: (r: Ack) => void) => void;
+  "match:leave": () => void;
   "playlist:section": (p: { id: string; section: ProfileSection; on: boolean }, ack: (r: Ack) => void) => void;
   "playlist:remove": (p: { id: string }, ack: (r: Ack) => void) => void;
   "player:kick": (p: { id: string }, ack: (r: Ack) => void) => void;
@@ -198,5 +239,8 @@ export interface ClientEvents {
 export interface ServerEvents {
   "room:state": (view: RoomView) => void;
   "room:kicked": () => void;
+  /** Nombre d'autres joueurs en attente dans la même file. */
+  "match:status": (p: { others: number }) => void;
+  "match:found": (p: { code: string }) => void;
   "game:vocab": (v: Vocabulary) => void;
 }

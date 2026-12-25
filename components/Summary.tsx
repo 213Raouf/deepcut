@@ -1,6 +1,7 @@
 "use client";
 import { Gauge, Gem, Medal } from "lucide-react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import type { RoomView } from "@/shared/types";
 import { Avatar, names, nicheLabel, plural } from "./ui";
@@ -60,7 +61,7 @@ export function Summary({ view, onReplay }: { view: RoomView; onReplay: () => vo
       </div>
 
       <div className="mt-8 flex justify-center">
-        {host
+        {view.match ? <Link href="/jouer" className="btn-primary min-h-14 px-8 text-lg">Nouvelle partie rapide</Link> : host
           ? <button className="btn-primary min-h-14 px-8 text-lg" onClick={onReplay}>Rejouer avec ce salon</button>
           : <p className="text-muted">L'hôte peut relancer une partie.</p>}
       </div>
@@ -95,7 +96,7 @@ export function Summary({ view, onReplay }: { view: RoomView; onReplay: () => vo
                   <span className="block truncate font-semibold">{t.title}</span>
                   <span className="block truncate text-sm text-muted">{t.artist} · {nicheLabel(t.popularity)}</span>
                 </span>
-                <span className="flex -space-x-2" title={`Apporté par ${names(t.owners, view.players)}`}>
+                <span className="flex -space-x-2" title={t.owners.length ? `Apporté par ${names(t.owners, view.players)}` : undefined}>
                   {t.owners.flatMap((o) => player(o) ?? []).map((p) => <Avatar key={p.id} player={{ ...p, connected: true }} size={26} />)}
                 </span>
                 <span className="w-24 text-right text-sm text-muted">

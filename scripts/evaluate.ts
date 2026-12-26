@@ -137,9 +137,9 @@ function swiping(people: Listener[], next: Next, after?: (t: Taste, id: string) 
  * Le vrai parcours : 12 artistes de base, une branche de quatre pour chacun des trois premiers choix,
  * puis des cartes à swiper. Tout artiste vu compte, qu'il soit choisi ou non.
  */
-const journey = (): Next => {
+const journey = (k = TUNING): Next => {
   const state = new WeakMap<Taste, { show: Candidate[]; opened: number }>();
-  const swipe = engine(TUNING);
+  const swipe = engine(k);
   return (t, rng) => {
     let s = state.get(t);
     if (!s) state.set(t, (s = { show: treeRoots(t, new Set(), 12, rng, map), opened: 0 }));
@@ -158,10 +158,11 @@ const engine = (k: typeof TUNING): Next => (t, rng) => {
   return r && { id: r.artist.id, name: r.artist.name, candidate: r.artist };
 };
 const people = listeners(process.argv.includes("--reglages") || process.argv.includes("--essai") ? 100 : 150);
+/** --essai '{"probe":5}' … : compare des réglages sur le parcours complet. */
 const trial = process.argv.indexOf("--essai");
 
 if (trial > 0) {
-  for (const k of process.argv.slice(trial + 1)) console.log(k, swiping(people, engine({ ...TUNING, ...JSON.parse(k) })));
+  for (const k of process.argv.slice(trial + 1)) console.log(k, swiping(people, journey({ ...TUNING, ...JSON.parse(k) })));
 } else if (process.argv.includes("--reglages")) {
   // Un réglage à la fois autour des valeurs actuelles.
   const only = process.argv[process.argv.indexOf("--reglages") + 1];

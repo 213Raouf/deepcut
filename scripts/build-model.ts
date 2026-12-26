@@ -3,7 +3,8 @@
  *  1. Un graphe : artistes proches selon Deezer + artistes réunis dans les mêmes playlists.
  *  2. Un vecteur par artiste (marches aléatoires puis décomposition en valeurs singulières) :
  *     deux vecteurs voisins = deux artistes écoutés par les mêmes gens.
- *  3. Pays et style, propagés de proche en proche depuis les artistes classés à la main.
+ *  3. Pays : celui de Wikidata (countries.ts) quand il existe, sinon déduit de proche en proche.
+ *     Style : propagé depuis les artistes classés à la main.
  * Une playlist sur cinq est mise de côté pour l'évaluation (scripts/evaluate.ts).
  * Usage : npx tsx scripts/build-model.ts [--complet]   (--complet : n'écarte aucune playlist)
  */
@@ -158,12 +159,12 @@ for (const v of vectors) {
 
 /* ---------- Pays et style ---------- */
 
-function spread(labels: string[], own: (id: string) => Iterable<string>, hidden: ReadonlySet<string>): Float64Array {
+function spread(labels: string[], sources: string[], own: (id: string) => Iterable<string>, hidden: ReadonlySet<string>): Float64Array {
   const k = labels.length;
   const size = new Map(labels.map((l) => [l, 0]));
-  for (const id of seeds.keys()) if (!hidden.has(id)) for (const l of own(id)) size.set(l, size.get(l)! + 1);
+  for (const id of sources) if (!hidden.has(id)) for (const l of own(id)) size.set(l, size.get(l)! + 1);
   const y = new Float64Array(n * k);
-  for (const id of seeds.keys()) if (!hidden.has(id)) for (const l of own(id)) {
+  for (const id of sources) if (!hidden.has(id)) for (const l of own(id)) {
     y[index.get(id)! * k + labels.indexOf(l)] = 1 / Math.sqrt(size.get(l)!);
   }
   let f = y;
@@ -180,34 +181,64 @@ const best = (f: Float64Array, labels: string[], i: number) => {
 };
 const sceneIds = scenes.map((s) => s.id);
 const styles = [...new Set([...seeds.values()].map((s) => s.style))];
-const sceneOf = (id: string) => seeds.get(id)!.scenes;
+/** Scène de chaque pays. Un pays absent d'ici n'a pas de scène dans le jeu. */
+const SCENE: Record<string, string> = {
+  gb: "uk", cg: "cd", dd: "de", lb: "eg", pt: "cv", pk: "in",
+  ...Object.fromEntries(["pr", "co", "ar", "mx", "cu", "do", "ve", "cl", "pe", "ec", "uy", "pa"].map((c) => [c, "la"])),
+};
+const countries = JSON.parse(readFileSync("scripts/countries.json", "utf8")) as Record<string, string[]>;
+/** Scènes certaines : classement à la main, complété par les nationalités. Vide : pays connu, mais sans scène. */
+const certain = new Map<string, string[]>();
+for (const id of ids) {
+  const public_ = countries[id]?.map((c) => SCENE[c] ?? c).filter((c) => sceneIds.includes(c));
+  const hand = seeds.get(id)?.scenes;
+  // Le Québec n'est pas un pays pour Wikidata : le classement à la main l'emporte sur « Canada ».
+  if (hand) certain.set(id, [...new Set([...hand, ...(public_ ?? []).filter((c) => !(c === "ca" && hand.has("qc")))])]);
+  else if (public_) certain.set(id, [...new Set(public_)]);
+}
+const placed = [...certain].filter(([, s]) => s.length).map(([id]) => id);
+const sceneOf = (id: string) => certain.get(id)!;
 const styleOf = (id: string) => [seeds.get(id)!.style];
 
 // Contrôle : on cache un artiste classé sur cinq et on vérifie qu'il est bien retrouvé.
 const bySure = new Map<number, [number, number]>();
-let okScene = 0, okStyle = 0, tested = 0;
+let okScene = 0, okStyle = 0, tested = 0, testedScene = 0;
 for (let fold = 0; fold < 5; fold++) {
   const hidden = new Set([...seeds.keys()].filter((_, i) => i % 5 === fold));
-  const fs = spread(sceneIds, sceneOf, hidden), ft = spread(styles, styleOf, hidden);
-  for (const id of hidden) {
-    tested++;
-    const s = best(fs, sceneIds, index.get(id)!), ok = sceneOf(id).has(s.label);
+  const hiddenScene = new Set(placed.filter((_, i) => i % 5 === fold));
+  const fs = spread(sceneIds, placed, sceneOf, hiddenScene), ft = spread(styles, [...seeds.keys()], styleOf, hidden);
+  for (const id of hiddenScene) {
+    testedScene++;
+    const s = best(fs, sceneIds, index.get(id)!), ok = sceneOf(id).includes(s.label);
     if (ok) okScene++;
     const b = bySure.get(Math.floor(s.sure * 5)) ?? [0, 0];
     bySure.set(Math.floor(s.sure * 5), [b[0] + Number(ok), b[1] + 1]);
+  }
+  for (const id of hidden) {
+    tested++;
     if (seeds.get(id)!.style === best(ft, styles, index.get(id)!).label) okStyle++;
   }
 }
-console.log(`Artistes cachés puis retrouvés : pays ${Math.round(100 * okScene / tested)} %, style ${Math.round(100 * okStyle / tested)} % (${tested} artistes)`);
+console.log(`Artistes cachés puis retrouvés : pays ${Math.round(100 * okScene / testedScene)} %, style ${Math.round(100 * okStyle / tested)} % (${testedScene} et ${tested} artistes)`);
 
 console.log("Pays juste selon la certitude :", [...bySure].sort((a, b) => a[0] - b[0]).map(([k, [ok, all]]) => `${k * 20}-${k * 20 + 20} % : ${ok}/${all}`).join(", "));
-const fScene = spread(sceneIds, sceneOf, new Set()), fStyle = spread(styles, styleOf, new Set());
+const fScene = spread(sceneIds, placed, sceneOf, new Set()), fStyle = spread(styles, [...seeds.keys()], styleOf, new Set());
+/** Scènes à enregistrer, la plus représentative d'abord, et certitude. */
+function home(id: string, i: number): [string, number] {
+  const guess = best(fScene, sceneIds, i), known = certain.get(id);
+  if (!known) return [guess.label, guess.sure];
+  if (!known.length) return [guess.label, 0];
+  if (seeds.has(id)) return [known.join("+"), 1];
+  const score = (s: string) => fScene[i * sceneIds.length + sceneIds.indexOf(s)]!;
+  const own = known.map((s) => (s === "ca" && score("qc") > score("ca") ? "qc" : s));
+  return [own.sort((a, b) => score(b) - score(a)).join("+"), 1];
+}
 const bytes = new Int8Array(n * DIMS);
 vectors.forEach((v, i) => v.forEach((x, d) => (bytes[i * DIMS + d] = Math.max(-127, Math.min(127, Math.round(x * 180))))));
 const list = ids.map((id, i) => {
-  const s = seeds.get(id), a = best(fScene, sceneIds, i), b = best(fStyle, styles, i);
+  const s = seeds.get(id), [scene, sure] = home(id, i), b = best(fStyle, styles, i);
   // [identifiant, nom, fans, pays, style, certitude du pays]
-  return [id, s?.name ?? raw.artists[id]!.name, Math.round(raw.artists[id]?.fans ?? 5000), s ? [...s.scenes].join("+") : a.label, s?.style ?? b.label, s ? 100 : Math.round(a.sure * 100)];
+  return [id, s?.name ?? raw.artists[id]!.name, Math.round(raw.artists[id]?.fans ?? 5000), scene, s?.style ?? b.label, Math.round(sure * 100)];
 });
 const out = option("vers", full ? "shared/artists.json" : "scripts/.cache/model.json");
 writeFileSync(out, `{"dims":${DIMS},"vectors":"${Buffer.from(bytes.buffer).toString("base64")}","artists":[\n${list.map((l) => JSON.stringify(l)).join(",\n")}\n]}\n`);

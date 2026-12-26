@@ -14,7 +14,7 @@ export interface Artist {
   style: string;
   /** Notoriété de 0 à 1, surtout relative à sa scène : une star du raï vaut une star de la pop. */
   fame: number;
-  /** Confiance dans le pays, de 0 à 1. Vaut 1 pour les artistes classés à la main. */
+  /** Confiance dans le pays, de 0 à 1. Vaut 1 quand il est connu, moins quand il est déduit. */
   sure: number;
 }
 /** Places pour les artistes absents de la carte, situés à la volée d'après leurs voisins. */

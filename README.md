@@ -29,6 +29,7 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 | Commande | Rôle |
 | --- | --- |
 | `npx tsx scripts/crawl.ts` | Collecte sur l'API publique de Deezer, une vingtaine de minutes, reprend là où elle s'est arrêtée |
+| `npx tsx scripts/countries.ts` | Récupère les nationalités publiques des artistes sur Wikidata |
 | `npx tsx scripts/build-model.ts --complet` | Reconstruit la carte utilisée par le jeu |
 | `npx tsx scripts/build-model.ts && npx tsx scripts/evaluate.ts` | Mesure les propositions sur des playlists jamais vues |
 | `npx tsx scripts/evaluate-quiz.ts` | Vérifie qu'on ne peut pas deviner une réponse sans connaître le son |

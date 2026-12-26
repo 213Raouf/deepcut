@@ -33,7 +33,7 @@ export const TUNING = {
   /** Distance à laquelle un avis cesse d'en dire long sur un autre artiste. */
   reach: 0.4,
   noise: 0.25,
-  home: 0.18,
+  home: 0.08,
   dislike: -0.7,
   unknown: -0.12,
   /** Curiosité : poids donné à l'incertitude, au début puis une fois le profil installé. */
@@ -44,8 +44,9 @@ export const TUNING = {
   /** Une carte sur `probe` part là où le doute est le plus grand, pour trouver ses autres univers. */
   probe: 4,
   probeDoubt: 1.6,
-  /** Une sonde évite les pays et les styles déjà montrés : c'est ce qui fait découvrir un second univers. */
-  probeFresh: 0.4,
+  /** Une sonde s'éloigne de tout ce qui a déjà été montré : c'est ce qui fait découvrir un second univers.
+   *  Première valeur dans les pays choisis, seconde partout ailleurs. */
+  probeFar: [0.7, 3] as [number, number],
   /** Un coup de cœur isolé mérite au moins ce nombre de cartes voisines avant qu'on juge l'univers. */
   follow: 4,
 };
@@ -179,10 +180,13 @@ export function nextCandidate(
   const settled = Math.min(1, mind.likes.length / 12);
   const known = [...seen].flatMap((id) => map.index(id) ?? []);
   // Le coup de cœur le plus récent encore isolé : une carte sur deux creuse autour de lui.
-  const alone = step >= 4 && step % 2 === 1
+  const alone = step >= 6 && step % 2 === 1
     ? mind.likes.findLast((l) => known.filter((s) => s !== l && map.sim(s, l) > CLOSE).length < k.follow
       && map.around(l, 1, (i) => i < map.size && !seen.has(map.artists[i]!.id))[0]!.s > CLOSE) : undefined;
   const probing = alone === undefined && k.probe > 0 && step >= 6 && step % k.probe === 0;
+  // Pour commencer, chaque pays choisi passe à tour de rôle, le moins montré d'abord.
+  const tour = t.scenes.length && step < Math.min(12, Math.max(6, t.scenes.length))
+    ? t.scenes.map((id) => ({ id, n: known.filter((i) => map.artists[i]!.scenes.includes(id)).length })).sort((a, b) => a.n - b.n)[0]!.id : null;
   // Une sonde sur deux reste dans les pays choisis : aucun ne doit disparaître après deux refus.
   const homeProbe = probing && t.scenes.length > 0 && (step / k.probe) % 2 === 0;
   const curiosity = probing ? k.probeDoubt : k.curiosity[0] + (k.curiosity[1] - k.curiosity[0]) * settled;
@@ -203,21 +207,17 @@ export function nextCandidate(
     return Math.max(0, (shownPart.get(u) ?? 0) / lastShown.length - target);
   };
 
-  const perScene = new Map<string, number>();
-  if (probing) for (const id of seen) {
-    const a = map.artists[map.index(id) ?? -1];
-    if (a) for (const key of [a.scenes[0]!, `${a.scenes[0]}:${a.style}`]) perScene.set(key, (perScene.get(key) ?? 0) + 1);
-  }
-  const fresh = (i: number) => (probing ? k.probeFresh * Math.log2(1 + 0.5 * (perScene.get(map.artists[i]!.scenes[0]!) ?? 0) + (perScene.get(universe(i)) ?? 0)) : 0);
+  // Une sonde part loin de tout ce qui a été montré, quel que soit le pays : le raï est loin du rap algérien.
+  const familiar = (i: number) => (probing ? k.probeFar[homeProbe ? 0 : 1] * known.reduce((m, s) => Math.max(m, map.sim(i, s)), 0) : 0);
 
   const first: { i: number; s: number; mean: number }[] = [];
   for (let i = 0; i < map.size; i++) {
     const a = map.artists[i]!;
-    if (seen.has(a.id) || (alone !== undefined && map.sim(i, alone) < CLOSE)) continue;
+    if (seen.has(a.id) || (tour && !(a.sure >= 0.6 && a.scenes.includes(tour))) || (alone !== undefined && map.sim(i, alone) < CLOSE)) continue;
     const mean = mind.guess(i);
     // Tant qu'il n'a rien aimé par là, on montre des noms connus : un inconnu n'apprend rien.
     const fame = k.fame * (a.fame - 1) * 2 * Math.exp(-mind.depth(i) / 2.5);
-    first.push({ i, mean, s: (probing ? 0.5 * mean - fresh(i) + (homeProbe && mind.isHome(i) ? 0.6 : 0) : mean) + fame + (a.sure < 0.25 ? -0.1 : 0) });
+    first.push({ i, mean, s: (probing ? 0.5 * mean - familiar(i) + (homeProbe && mind.isHome(i) ? 0.6 : 0) : mean) + fame + (a.sure < 0.25 ? -0.1 : 0) });
   }
   // Le doute coûte plus cher à calculer : on le réserve aux mieux placés et à un échantillon du reste.
   first.sort((x, y) => y.s - x.s);
@@ -229,7 +229,8 @@ export function nextCandidate(
     if (alone === undefined) s -= k.repeat * recent.reduce((m, r) => Math.max(m, r.w * Math.max(0, map.sim(c.i, r.i))), 0);
     if (!top || s > top.s) top = { ...c, s, doubt };
   }
-  if (!top) return null;
+  // Pays épuisé pendant le tour : on reprend sans cette contrainte.
+  if (!top) return tour ? nextCandidate({ ...t, scenes: [] }, pending, rng, map, k) : null;
   const artist = candidate(mind, top.i);
   const why: Why = artist.near.length ? "near" : mind.isHome(top.i) && (t.scenes.length || step < 6) ? "scene" : "explore";
   return { artist, why };
@@ -335,8 +336,8 @@ export function profileMatch(a: Mind, b: Mind): number {
   const x = a.all, y = b.all;
   let dot = 0, nx = 0, ny = 0;
   for (let i = 0; i < x.length; i++) {
-    // Les refus comptent moins : ne pas aimer la même chose rapproche peu.
-    const u = x[i]! > 0 ? x[i]! : x[i]! * 0.4, v = y[i]! > 0 ? y[i]! : y[i]! * 0.4;
+    // Les refus comptent peu : ne pas aimer la même chose rapproche à peine.
+    const u = x[i]! > 0 ? x[i]! : x[i]! * 0.15, v = y[i]! > 0 ? y[i]! : y[i]! * 0.15;
     dot += u * v;
     nx += u * u;
     ny += v * v;

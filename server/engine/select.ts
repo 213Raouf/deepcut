@@ -73,20 +73,3 @@ export async function pickRounds(
   }
   return shuffle(picked, opts.rng);
 }
-
-/** Propositions du QCM : la bonne réponse et jusqu'à trois leurres plausibles. */
-export function pickDecoys(answer: PoolTrack, pool: PoolTrack[], rng: Rng, count = 3): PoolTrack[] {
-  const seen = new Set([compact(answer.track.title)]);
-  const sameOwner = (p: PoolTrack) => p.owners.some((o) => answer.owners.includes(o));
-  const candidates = shuffle(pool.filter((p) => p !== answer), rng);
-  candidates.sort((a, b) => Number(sameOwner(b)) - Number(sameOwner(a)));
-  const out: PoolTrack[] = [];
-  for (const c of candidates) {
-    const key = compact(c.track.title);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(c);
-    if (out.length === count) break;
-  }
-  return out;
-}

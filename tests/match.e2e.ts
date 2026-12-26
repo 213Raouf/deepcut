@@ -40,10 +40,14 @@ async function swipe(p: Player, how: () => Promise<unknown>) {
   await nextCard(p, before);
   await p.page.waitForTimeout(350);
 }
-async function profile(p: Player, scenes: string[]) {
+async function profile(p: Player, scenes: string[], tree = false) {
   await p.page.goto(`${app.url}/profil`);
   for (const s of scenes) await p.page.click(`button:text-is("${s}")`);
   await p.page.click("text=Continuer");
+  await p.page.waitForSelector("text=Choisis tes artistes");
+  await p.page.waitForSelector("main ul > li:nth-child(12)");
+  if (tree) return;
+  await p.page.click("text=Je préfère swiper");
   await p.page.waitForSelector("article[aria-hidden=false] h2");
 }
 const wide = (p: Player) => p.page.evaluate(() => document.documentElement.scrollWidth - innerWidth) as Promise<number>;
@@ -56,10 +60,28 @@ try {
   const noeReady = (async () => {
     await noe.page.goto(`${app.url}/jouer`);
     await noe.page.waitForSelector("text=Crée d'abord ton profil");
-    await profile(noe, ["France", "Algérie", "Canada"]);
-    await noe.page.waitForTimeout(500);
-    await noe.shot("24-swipe");
-    for (let i = 0; i < 10; i++) await swipe(noe, () => noe.page.keyboard.press("ArrowRight"));
+    await profile(noe, ["France", "Algérie", "Canada"], true);
+    const nodes = noe.page.locator("main ul > li");
+    assert.equal(await nodes.count(), 12);
+    const root = await nodes.nth(2).locator("span.font-bold").innerText();
+    await nodes.nth(2).locator("button").click();
+    await noe.page.waitForFunction(() => document.querySelectorAll("main ul > li").length === 16);
+    assert.equal(await noe.page.locator("li", { hasText: `Via ${root}` }).count(), 4, "quatre branches sous l'artiste choisi");
+    // Un artiste confidentiel, absent de la carte, se cherche et se choisit aussi.
+    await noe.page.fill("[aria-label='Chercher un artiste']", "yung marbre");
+    await noe.page.click("li button:has-text('Yung Marbre')");
+    await noe.page.waitForSelector("li:first-child button[aria-pressed=true]:has-text('Yung Marbre')");
+    await noe.page.waitForSelector("text=Via Yung Marbre");
+    for (let i = 0; i < 3; i++) {
+      const before = await nodes.count();
+      await noe.page.locator("li button[aria-pressed=false]").nth(i * 5).click();
+      await noe.page.waitForFunction((n: number) => document.querySelectorAll("main ul > li").length > n, before);
+    }
+    await noe.page.waitForTimeout(700);
+    const round = await nodes.first().locator("button > span").first().evaluate((e: HTMLElement) => e.offsetWidth - e.offsetHeight);
+    assert.ok(Math.abs(round) <= 1, "les photos sont rondes");
+    await noe.shot("24-arbre");
+    step("arbre : base variée, branches, recherche d'un artiste confidentiel");
     await noe.page.click("text=Terminer");
   })();
   noeReady.catch(() => {});
@@ -106,6 +128,7 @@ try {
 
   let near = false;
   for (let i = 0; i < 9; i++) {
+    if (i === 4) await swipe(ines, () => ines.page.click("text=Je ne sais pas"));
     await swipe(ines, () => ines.page.click("[aria-label=\"J'aime\"]"));
     near ||= await ines.page.locator("article[aria-hidden=false] >> text=/^Proche de/").count() > 0;
   }

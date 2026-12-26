@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scoreRound } from "../server/engine/scoring";
-import { pickDecoys, pickRounds } from "../server/engine/select";
+import { pickRounds } from "../server/engine/select";
 import { mergePools, sharedArtists, type Track } from "../server/engine/track";
 import { matchScore } from "../server/providers/deezer";
 
@@ -84,12 +84,6 @@ describe("tirage", () => {
   it("évite les morceaux déjà joués", async () => {
     const r = await pickRounds(pool, { ...base, rule: "balanced", count: 4, played: new Set(["b0", "b1", "b2", "b3"]) });
     expect(r.filter((p) => p.owners.includes("b")).map((p) => p.track.id).sort()).toEqual(["b4", "b5"]);
-  });
-  it("les leurres du QCM n'ont jamais le même titre que la réponse", () => {
-    const p2 = mergePools([{ owner: "a", tracks: [track("1", "Nuit", "X"), track("2", "Nuit", "Y"), ...big.slice(0, 5)] }]);
-    const d = pickDecoys(p2[0]!, p2, seeded());
-    expect(d).toHaveLength(3);
-    expect(d.some((p) => p.track.title === "Nuit")).toBe(false);
   });
 });
 

@@ -100,6 +100,13 @@ export async function startMock(port = 0): Promise<{ server: Server; base: strin
     if ((m = path.match(/^\/audio\/(\d+)$/))) return send(clip(Number(m[1])), "audio/mpeg");
     if ((m = path.match(/^\/cover\/(\d+)$/))) return send(coverPng(Number(m[1])), "image/png");
 
+    if (path === "/deezer/search/artist") {
+      const q = url.searchParams.get("q")!;
+      return send({ data: /marbre/i.test(q) ? [{ id: 8_000_001, name: "Yung Marbre", nb_fan: 312 }] : [] });
+    }
+    // Un artiste confidentiel, absent de la carte mais proche de deux qui y sont.
+    if (path === "/deezer/artist/8000001/related") return send({ data: SEED_IDS.slice(0, 4).map((id) => ({ id: Number(id), name: id })) });
+    if ((m = path.match(/^\/deezer\/artist\/(\d+)$/))) return send({ id: Number(m[1]), name: "Artiste", picture_big: cover(CATALOG[Number(m[1]) % 18]!) });
     if (path === "/deezer/search") {
       const q = url.searchParams.get("q")!.toLowerCase();
       const only = q.match(/^artist:"([^"]+)"$/)?.[1];

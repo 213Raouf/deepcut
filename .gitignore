@@ -8,3 +8,4 @@ next-env.d.ts
 tests/.artifacts
 deepcut.zip
 demo/dist
+scripts/.cache

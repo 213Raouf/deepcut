@@ -1,12 +1,13 @@
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
 import { ERR_NO_ROOM, type Ack, type ClientEvents, type MatchKind, type Phase, type RoundAudio, type ServerEvents } from "../shared/types";
+import { neighbourTracks } from "./artists";
 import { cache } from "./cache";
 import { randomId } from "./crypto";
 import { saveGame } from "./db";
 import { formGroups, type Waiting } from "./engine/matchmaking";
 import { Room, type RoomDeps, type RoomMatch, type RoomPlaylist, type RoomSnapshot } from "./engine/room";
-import { affinity, commonArtists, liked, MIN_LIKES, worldSeeds } from "./engine/taste";
+import { affinity, commonArtists, commonGround, liked, MIN_LIKES, worldSeeds } from "./engine/taste";
 import type { Track } from "./engine/track";
 import { media } from "./media";
 import { check, importLink, isPlayable, loadAudio } from "./providers";
@@ -81,6 +82,7 @@ export class RoomManager {
         await check(p.track, true).catch((e: Error) => console.warn("[deezer]", e.message));
         return isPlayable(p.track, youtube);
       },
+      neighbours: (t, level) => neighbourTracks(t, level, Math.random),
       loadAudio: async (p, youtube): Promise<RoundAudio | null> => {
         const audio = await loadAudio(p.track, youtube);
         if (!audio) return null;
@@ -251,11 +253,9 @@ export class RoomManager {
         // Chacun reçoit sa copie : les morceaux sont complétés individuellement pendant la partie.
         members.forEach(({ id }) => add(id, "Mondial", tracks.map((t) => ({ ...t }))));
       } else {
-        const count = new Map<string, number>();
-        group.forEach((q) => liked(q.taste!).forEach((a) => count.set(a.id, (count.get(a.id) ?? 0) + 1)));
-        const shared = new Set([...count].filter(([, n]) => n > 1).map(([id]) => id));
         await Promise.all(members.map(async ({ q, id }) =>
-          add(id, `Goûts de ${q.name}`, await tasteTracks(q.taste!, 5, 4, shared))));
+          add(id, `Goûts de ${q.name}`, await tasteTracks(
+            commonGround(q.taste!, group.filter((o) => o !== q).map((o) => o.taste!), Math.random).slice(0, 5), 4))));
       }
       await intro;
       if (this.rooms.get(room.code) === room) await room.launch();
@@ -377,7 +377,19 @@ export class RoomManager {
     }));
     socket.on("taste:swipe", (p, ack) => void reply(ack, () => {
       limit("swipe", 30, 10_000);
-      return tastes.swipe(sid, idSchema.parse(p?.id), z.boolean().parse(p?.liked));
+      return tastes.swipe(sid, idSchema.parse(p?.id), z.boolean().nullable().parse(p?.liked));
+    }));
+    socket.on("taste:roots", (p, ack) => void reply(ack, () => {
+      limit("tree", 40, 30_000);
+      return tastes.roots(sid, z.boolean().parse(p?.more));
+    }));
+    socket.on("taste:pick", (p, ack) => void reply(ack, () => {
+      limit("tree", 40, 30_000);
+      return tastes.pick(sid, idSchema.parse(p?.id), z.boolean().parse(p?.on));
+    }));
+    socket.on("taste:search", (p, ack) => void reply(ack, () => {
+      limit("search", 40, 30_000);
+      return tastes.search(sid, z.string().trim().min(2, "Deux lettres au minimum.").max(60).parse(p?.q));
     }));
     socket.on("taste:undo", (ack) => void reply(ack, () => tastes.undo(sid)));
     socket.on("taste:reset", (ack) => void reply(ack, () => tastes.reset(sid)));
@@ -386,7 +398,7 @@ export class RoomManager {
       limit("import", 15, 60_000);
       const { room, id } = here();
       return this.addPlaylist(room, id, async () => ({
-        provider: "deezer", name: "Mes artistes préférés", tracks: await tasteTracks(await tastes.taste(sid), 20, 4),
+        provider: "deezer", name: "Mes artistes préférés", tracks: await tasteTracks(commonGround(await tastes.taste(sid), [], Math.random).slice(0, 20), 4),
       }));
     }));
 

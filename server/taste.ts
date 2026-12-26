@@ -1,18 +1,28 @@
-import type { ArtistCard, TasteView } from "../shared/types";
+import type { ArtistCard, ArtistNode, TasteView } from "../shared/types";
+import { compact } from "../shared/text";
+import { locate } from "./artists";
 import { loadTaste, storeTaste } from "./db";
+import { atlas, shownScene } from "./engine/atlas";
 import {
-  emptyTaste, liked, MIN_LIKES, nextCandidate, SCENES, sceneLabel, topStyles, type Candidate, type Taste, type Why,
+  emptyTaste, liked, MIN_LIKES, nextCandidate, SCENES, topStyles, treeBranch, treeRoots, type Candidate, type Taste, type Why,
 } from "./engine/taste";
 import type { Track } from "./engine/track";
 import { media } from "./media";
-import { artistClip, artistTracks, relatedArtists } from "./providers/deezer";
+import { artistClip, artistPicture, artistTracks, searchArtists } from "./providers/deezer";
 import { UserError } from "./providers/http";
 import { sampleEach } from "./providers/profile";
 
 const MAX_SWIPES = 300;
 const IDLE_MS = 30 * 60_000;
 
-interface Session { taste: Taste; pending: Candidate[]; used: number; save?: NodeJS.Timeout }
+const ROOTS = 12;
+
+interface Session {
+  taste: Taste; pending: Candidate[]; used: number;
+  /** Artistes déjà montrés dans l'arbre, et résultats de recherche qu'on peut choisir. */
+  shown: Set<string>; found: Map<string, Candidate>;
+  save?: NodeJS.Timeout;
+}
 
 /** Profils musicaux : cartes à swiper, apprentissage, sauvegarde. */
 class TasteService {
@@ -32,7 +42,11 @@ class TasteService {
   private async session(sid: string): Promise<Session> {
     let p = this.sessions.get(sid);
     if (!p) {
-      p = loadTaste(sid).then((t) => ({ taste: t ?? emptyTaste(), pending: [], used: 0 }));
+      p = loadTaste(sid).then((t) => {
+        // Les artistes hors carte sont situés à nouveau d'après leurs voisins.
+        t?.swipes.forEach(({ artist: a }) => a.around && atlas.place(a.id, a.name, 0, a.around));
+        return { taste: t ?? emptyTaste(), pending: [], used: 0, shown: new Set<string>(), found: new Map<string, Candidate>() };
+      });
       this.sessions.set(sid, p);
       p.catch(() => this.sessions.delete(sid));
     }
@@ -72,7 +86,66 @@ class TasteService {
     const s = await this.session(sid);
     s.taste = emptyTaste();
     s.pending = [];
+    s.shown.clear();
     return this.changed(sid, s);
+  }
+
+  /* ---------- L'arbre ---------- */
+
+  private hidden = (s: Session) => new Set([...s.shown, ...s.taste.swipes.map((x) => x.artist.id)]);
+
+  private async nodes(s: Session, list: Candidate[], from: string | null = null): Promise<ArtistNode[]> {
+    const picked = new Set(liked(s.taste).map((a) => a.id));
+    return Promise.all(list.map(async (c) => {
+      const url = await artistPicture(c.id).catch(() => null);
+      return { id: c.id, name: c.name, style: c.style, scene: this.country(c), picture: url && media.cover(url), from, picked: picked.has(c.id) };
+    }));
+  }
+
+  /** La base : des artistes connus et très différents. `more` en ajoute sans répéter les précédents. */
+  async roots(sid: string, more: boolean): Promise<ArtistNode[]> {
+    const s = await this.session(sid);
+    if (!more) s.shown.clear();
+    const own = more ? [] : liked(s.taste).slice(-24);
+    const fresh = treeRoots(s.taste, this.hidden(s), ROOTS, Math.random);
+    fresh.forEach((c) => s.shown.add(c.id));
+    return this.nodes(s, [...own, ...fresh]);
+  }
+
+  /** Choisit un artiste et ouvre ses branches, ou le retire. */
+  async pick(sid: string, id: string, on: boolean): Promise<{ view: TasteView; branch: ArtistNode[] }> {
+    const s = await this.session(sid);
+    s.taste.swipes = s.taste.swipes.filter((x) => x.artist.id !== id);
+    if (!on) return { view: this.changed(sid, s), branch: [] };
+    if (s.taste.swipes.length >= MAX_SWIPES) throw new UserError("Ton profil est déjà très complet !");
+    const a = atlas.artists[atlas.index(id) ?? -1];
+    const artist = s.found.get(id) ?? (a && { id, name: a.name, scene: a.scenes.find((x) => s.taste.scenes.includes(x)) ?? a.scenes[0]!, style: a.style, near: [] });
+    if (!artist) throw new UserError("Cet artiste n'est plus proposé. Recharge la page.");
+    s.taste.swipes.push({ artist, liked: true });
+    s.shown.add(id);
+    const branch = treeBranch(s.taste, id, this.hidden(s), Math.random);
+    branch.forEach((c) => s.shown.add(c.id));
+    return { view: this.changed(sid, s), branch: await this.nodes(s, branch, id) };
+  }
+
+  /** Cherche dans la carte, puis chez Deezer pour les artistes plus confidentiels. */
+  async search(sid: string, q: string): Promise<ArtistNode[]> {
+    const s = await this.session(sid);
+    const toCandidate = (i: number, around?: string[]): Candidate => {
+      const a = atlas.artists[i]!;
+      return { id: a.id, name: a.name, scene: a.scenes[0]!, style: a.style, near: [], ...(around && { around: around.slice(0, 12) }) };
+    };
+    const local = atlas.search(q, 5).filter((i) => i < atlas.size).map((i) => toCandidate(i));
+    const exact = local.some((c) => compact(c.name) === compact(q));
+    const remote = exact || local.length >= 5 ? [] : (await searchArtists(q).catch(() => [])).filter((a) => !local.some((c) => c.id === a.id));
+    const placed = await Promise.all(remote.slice(0, 5 - local.length).map(async (a) => {
+      const spot = await locate(a.id, a.name, a.fans).catch(() => null);
+      return spot && toCandidate(spot.index, spot.around);
+    }));
+    const list = [...local, ...placed.filter((c) => c !== null)];
+    if (s.found.size > 200) s.found.clear();
+    list.forEach((c) => s.found.set(c.id, c));
+    return this.nodes(s, list);
   }
 
   /** Ouvre une pile de cartes. Deux d'avance suffisent : au-delà, elles ignoreraient les derniers choix. */
@@ -83,17 +156,13 @@ class TasteService {
     return cards.filter((c) => c !== null);
   }
 
-  async swipe(sid: string, id: string, like: boolean): Promise<{ view: TasteView; card: ArtistCard | null }> {
+  async swipe(sid: string, id: string, like: boolean | null): Promise<{ view: TasteView; card: ArtistCard | null }> {
     const s = await this.session(sid);
     const artist = s.pending.find((c) => c.id === id);
     if (!artist) throw new UserError("Cette carte n'est plus valable. Recharge la page.");
     if (s.taste.swipes.length >= MAX_SWIPES) throw new UserError("Ton profil est déjà très complet !");
     s.pending = s.pending.filter((c) => c !== artist);
     s.taste.swipes.push({ artist, liked: like });
-    if (like) {
-      const related = await relatedArtists(id).catch(() => []);
-      if (s.taste.swipes.some((x) => x.liked && x.artist.id === id)) s.taste.related[id] = related;
-    }
     const view = this.changed(sid, s);
     return { view, card: await this.draw(s) };
   }
@@ -102,7 +171,6 @@ class TasteService {
     const s = await this.session(sid);
     const last = s.taste.swipes.pop();
     if (last) {
-      delete s.taste.related[last.artist.id];
       s.pending.unshift(last.artist);
     }
     return this.changed(sid, s);
@@ -112,34 +180,29 @@ class TasteService {
     const next = nextCandidate(s.taste, s.pending.map((c) => c.id), Math.random);
     if (!next) return null;
     s.pending.push(next.artist);
-    const { id, name, style, scene } = next.artist;
+    const { id, name, style } = next.artist;
     const clip = await artistClip(id).catch(() => null);
     return {
-      id, name, style, reason: this.reason(next.why, next.artist, s.taste), scene: sceneLabel(scene),
+      id, name, style, reason: this.reason(next.why, next.artist, s.taste), scene: this.country(next.artist),
       picture: clip?.picture ? media.cover(clip.picture) : null,
       clip: clip?.preview ? { title: clip.title, url: clip.preview } : null,
     };
   }
+
+  private country = (c: Candidate) => shownScene(atlas.artists[atlas.index(c.id) ?? -1], c.scene);
 
   private reason(why: Why, c: Candidate, t: Taste): string {
     if (c.near.length) {
       const names = liked(t).filter((a) => c.near.includes(a.id)).slice(-2).map((a) => a.name);
       return `Proche de ${names.join(" et ")}`;
     }
-    return why === "explore" ? `Pour changer : ${sceneLabel(c.scene)}` : sceneLabel(c.scene);
+    const country = this.country(c);
+    return why === "explore" ? (country ? `Pour changer : ${country}` : "Pour changer") : country ?? "À découvrir";
   }
 }
 
 export const tastes = new TasteService();
 
-/** Morceaux tirés des artistes aimés ; ceux de `first` passent en priorité. */
-export async function tasteTracks(t: Taste, artists: number, perArtist: number, first = new Set<string>()): Promise<Track[]> {
-  const likes = liked(t);
-  const priority = likes.filter((a) => first.has(a.id)).slice(0, artists);
-  const rest = likes.filter((a) => !priority.includes(a));
-  const load = (a: Candidate) => artistTracks(a.id);
-  const [a, b] = await Promise.all([
-    sampleEach(priority, artists, perArtist, load), sampleEach(rest, artists - priority.length, perArtist, load),
-  ]);
-  return [...a, ...b];
-}
+/** Quelques titres phares de chacun de ces artistes. */
+export const tasteTracks = (artists: Candidate[], perArtist: number): Promise<Track[]> =>
+  sampleEach(artists, artists.length, perArtist, (a) => artistTracks(a.id));

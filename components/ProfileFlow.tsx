@@ -4,11 +4,12 @@ import { useEffect, useState } from "react";
 import { unlockAudio } from "@/lib/audio";
 import { request } from "@/lib/socket";
 import type { TasteView } from "@/shared/types";
+import { ArtistTree } from "./ArtistTree";
 import { Logo } from "./Logo";
 import { SwipeDeck } from "./SwipeDeck";
 import { ErrorText, plural, styleLabel } from "./ui";
 
-type Step = "scenes" | "swipe" | "result";
+type Step = "scenes" | "tree" | "swipe" | "result";
 
 export function ProfileFlow() {
   const [view, setView] = useState<TasteView | null>(null);
@@ -30,15 +31,20 @@ export function ProfileFlow() {
     request<TasteView>("taste:scenes", { scenes }).then((v) => {
       setView(v);
       setError(null);
-      setStep("swipe");
+      setStep("tree");
     }, fail);
+  }
+
+  function goSwipe() {
+    void unlockAudio();
+    setStep("swipe");
   }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-5xl flex-col overflow-x-clip px-4 py-4 lg:px-8">
       <header className="flex min-h-11 items-center justify-between gap-4">
         <Link href="/" aria-label="Accueil"><Logo /></Link>
-        {step === "swipe" && view && (
+        {(step === "swipe" || step === "tree") && view && (
           view.ready
             ? <button className="btn-primary" onClick={() => setStep("result")}>Terminer</button>
             : <span className="text-sm font-semibold tabular-nums text-muted">{view.likes.length}/{view.minLikes} artistes aimés</span>
@@ -69,13 +75,10 @@ export function ProfileFlow() {
             <p className="mt-2 text-sm text-muted">Ces choix restent privés : les autres joueurs ne les voient jamais.</p>
             <ErrorText>{error}</ErrorText>
           </div>
-        ) : step === "swipe" ? (
+        ) : step === "tree" ? <ArtistTree onChange={setView} onSwipe={goSwipe} /> : step === "swipe" ? (
           <div className="flex flex-1 flex-col pt-4"><SwipeDeck onChange={setView} /></div>
         ) : (
-          <Result view={view} onSwipe={() => {
-            void unlockAudio();
-            setStep("swipe");
-          }} onScenes={() => setStep("scenes")}
+          <Result view={view} onSwipe={goSwipe} onTree={() => setStep("tree")} onScenes={() => setStep("scenes")}
             onReset={() => void request<TasteView>("taste:reset").then((v) => {
               setView(v);
               setPicked([]);
@@ -86,8 +89,8 @@ export function ProfileFlow() {
   );
 }
 
-function Result({ view, onSwipe, onScenes, onReset }: {
-  view: TasteView; onSwipe: () => void; onScenes: () => void; onReset: () => void;
+function Result({ view, onSwipe, onTree, onScenes, onReset }: {
+  view: TasteView; onSwipe: () => void; onTree: () => void; onScenes: () => void; onReset: () => void;
 }) {
   const [sure, setSure] = useState(false);
   const main = view.styles.slice(0, 2).map((s) => styleLabel(s.style));
@@ -115,8 +118,9 @@ function Result({ view, onSwipe, onScenes, onReset }: {
       <div className="mt-10 flex flex-wrap items-center gap-3">
         {view.ready && <Link href="/jouer" className="btn-primary min-h-14 px-8 text-lg">Partie rapide</Link>}
         <button className={`${view.ready ? "btn-quiet" : "btn-primary"} min-h-14`} onClick={onSwipe}>
-          {view.ready ? "Continuer à swiper" : `Encore ${view.minLikes - view.likes.length} artistes à aimer`}
+          {view.ready ? "Affiner en swipant" : `Encore ${plural(view.minLikes - view.likes.length, "artiste")} à aimer`}
         </button>
+        <button className="btn-quiet min-h-14" onClick={onTree}>Ajouter des artistes</button>
       </div>
       <div className="mt-6 flex flex-wrap gap-x-5 text-sm">
         <button className="min-h-11 text-muted hover:text-ink" onClick={onScenes}>Changer de pays</button>

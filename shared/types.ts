@@ -65,11 +65,23 @@ export interface TasteView {
   minLikes: number;
 }
 
+/** Un artiste dans l'arbre. `from` : celui dont il est une branche. */
+export interface ArtistNode {
+  id: string;
+  name: string;
+  style: string;
+  /** Pays, si l'on en est assez sûr. */
+  scene: string | null;
+  picture: string | null;
+  from: string | null;
+  picked: boolean;
+}
+
 export interface ArtistCard {
   id: string;
   name: string;
   style: string;
-  scene: string;
+  scene: string | null;
   reason: string;
   picture: string | null;
   clip: { title: string; url: string } | null;
@@ -218,7 +230,10 @@ export interface ClientEvents {
   "taste:get": (ack: (r: Ack<TasteView>) => void) => void;
   "taste:scenes": (p: { scenes: string[] }, ack: (r: Ack<TasteView>) => void) => void;
   "taste:deal": (ack: (r: Ack<ArtistCard[]>) => void) => void;
-  "taste:swipe": (p: { id: string; liked: boolean }, ack: (r: Ack<{ view: TasteView; card: ArtistCard | null }>) => void) => void;
+  "taste:swipe": (p: { id: string; liked: boolean | null }, ack: (r: Ack<{ view: TasteView; card: ArtistCard | null }>) => void) => void;
+  "taste:roots": (p: { more: boolean }, ack: (r: Ack<ArtistNode[]>) => void) => void;
+  "taste:pick": (p: { id: string; on: boolean }, ack: (r: Ack<{ view: TasteView; branch: ArtistNode[] }>) => void) => void;
+  "taste:search": (p: { q: string }, ack: (r: Ack<ArtistNode[]>) => void) => void;
   "taste:undo": (ack: (r: Ack<TasteView>) => void) => void;
   "taste:reset": (ack: (r: Ack<TasteView>) => void) => void;
   "match:join": (p: { kind: MatchKind; name: string }, ack: (r: Ack) => void) => void;

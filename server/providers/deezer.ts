@@ -141,6 +141,28 @@ export async function artistClip(id: string): Promise<{ title: string; preview: 
   return clip;
 }
 
+/** Photo d'un artiste, pour l'arbre. */
+export async function artistPicture(id: string): Promise<string | null> {
+  const key = `dz:pic:${id}`;
+  const hit = await cache.get<{ url: string | null }>(key);
+  if (hit) return hit.url;
+  const a = await call<{ picture_big?: string }>(`/artist/${id}`, true);
+  if (a.error) return null;
+  await cache.set(key, { url: a.picture_big ?? null }, 30 * DAY);
+  return a.picture_big ?? null;
+}
+
+export async function searchArtists(q: string): Promise<{ id: string; name: string; fans: number }[]> {
+  const key = `dz:find:${compact(q)}`;
+  const hit = await cache.get<{ id: string; name: string; fans: number }[]>(key);
+  if (hit) return hit;
+  const res = await call<{ data?: { id: number; name: string; nb_fan?: number }[] }>(`/search/artist?limit=8&q=${encodeURIComponent(q)}`, true);
+  if (res.error) return [];
+  const list = (res.data ?? []).map((a) => ({ id: String(a.id), name: a.name, fans: a.nb_fan ?? 0 }));
+  await cache.set(key, list, 7 * DAY);
+  return list;
+}
+
 export async function relatedArtists(id: string): Promise<{ id: string; name: string }[]> {
   const key = `dz:related:${id}`;
   const hit = await cache.get<{ id: string; name: string }[]>(key);

@@ -35,9 +35,9 @@ export function SwipeDeck({ onChange }: { onChange: (v: TasteView) => void }) {
     if (top?.picture) void accentFrom(top.picture).then(setAccent);
   }, [top?.picture]);
 
-  const swipe = useCallback(async (liked: boolean) => {
+  const swipe = useCallback(async (liked: boolean | null) => {
     if (!top) return;
-    setDirection(liked ? 1 : -1);
+    setDirection(liked === null ? 0 : liked ? 1 : -1);
     setCards((c) => c!.slice(1));
     setPast((p) => [...p.slice(-20), top]);
     setInflight((n) => n + 1);
@@ -75,6 +75,7 @@ export function SwipeDeck({ onChange }: { onChange: (v: TasteView) => void }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") void swipe(true);
       if (e.key === "ArrowLeft") void swipe(false);
+      if (e.key === "ArrowDown") void swipe(null);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -102,14 +103,15 @@ export function SwipeDeck({ onChange }: { onChange: (v: TasteView) => void }) {
         <button aria-label="J'aime" disabled={!top} onClick={() => void swipe(true)}
           className="grid size-16 place-items-center rounded-full bg-accent text-ground transition hover:brightness-110 active:scale-95 disabled:opacity-40"><Heart size={27} fill="currentColor" /></button>
       </div>
-      <div className="mt-2 text-center"><ErrorText>{error}</ErrorText></div>
+      <button className="btn mx-auto mt-3 min-h-11 text-sm font-semibold text-muted hover:text-ink" disabled={!top} onClick={() => void swipe(null)}>Je ne sais pas</button>
+      <div className="text-center"><ErrorText>{error}</ErrorText></div>
       <Clip clip={top?.clip ?? null} />
     </div>
   );
 }
 
 function Card({ card, active, direction, onSwipe }: {
-  card: ArtistCard; active: boolean; direction: number; onSwipe: (liked: boolean) => void;
+  card: ArtistCard; active: boolean; direction: number; onSwipe: (liked: boolean | null) => void;
 }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-250, 250], [-14, 14]);
@@ -121,7 +123,7 @@ function Card({ card, active, direction, onSwipe }: {
   return (
     <motion.article aria-hidden={!active} drag={active ? "x" : false} dragSnapToOrigin dragElastic={0.9} dragConstraints={{ left: 0, right: 0 }}
       onDragEnd={release} style={{ x, rotate, touchAction: "pan-y" }}
-      variants={{ out: (d: number) => ({ x: d * 520, rotate: d * 18, opacity: 0, transition: { duration: 0.28 } }) }}
+      variants={{ out: (d: number) => ({ x: d * 520, y: d ? 0 : 160, rotate: d * 18, opacity: 0, transition: { duration: 0.28 } }) }}
       custom={direction} initial={{ scale: 0.94, opacity: 0 }} animate={{ scale: active ? 1 : 0.95, opacity: 1 }} exit="out"
       className={`absolute inset-0 overflow-hidden rounded-3xl bg-card shadow-2xl shadow-black/50 ${active ? "cursor-grab active:cursor-grabbing" : ""}`}>
       {card.picture && <img src={card.picture} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />}

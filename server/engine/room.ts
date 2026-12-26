@@ -7,7 +7,8 @@ import {
 import { coreTitle, matchGuess, titleTargets } from "../../shared/text";
 import { UserError } from "../providers/http";
 import { foundTrack, isComplete, scoreRound, type RoundAnswer } from "./scoring";
-import { pickDecoys, pickRounds, shuffle, type Rng } from "./select";
+import { pickDecoys } from "./decoys";
+import { pickRounds, shuffle, type Rng } from "./select";
 import { mergePools, sharedArtists, type PoolTrack, type Track } from "./track";
 
 export interface RoomPlaylist {
@@ -82,6 +83,8 @@ export interface RoomDeps {
   vocabulary(room: Room, v: Vocabulary): void;
   playable(p: PoolTrack, youtube: boolean): Promise<boolean>;
   loadAudio(p: PoolTrack, youtube: boolean): Promise<RoundAudio | null>;
+  /** Morceaux d'artistes voisins, pour des propositions de QCM crédibles. */
+  neighbours(t: Track, level: number): Promise<Track[]>;
   coverUrl(remote: string | undefined): string | null;
   finished(room: Room): void;
   rng: Rng;
@@ -113,7 +116,9 @@ export class Room {
   private rounds: PoolTrack[] = [];
   private index = 0;
   private audio: RoundAudio | null = null;
-  private nextAudio: { index: number; promise: Promise<RoundAudio | null> } | null = null;
+  private nextAudio: { index: number; promise: Promise<RoundAudio | null>; near: Promise<Track[]> } | null = null;
+  /** Titres déjà proposés dans la partie : une mauvaise réponse ne revient pas. */
+  private offered = new Set<string>();
   private choices: { view: RoundChoice; correct: boolean }[] | null = null;
   private answers = new Map<string, RoundAnswer>();
   private ready = new Set<string>();
@@ -303,6 +308,7 @@ export class Room {
     this.notice = null;
     this.history = [];
     for (const p of this.players) Object.assign(p, { score: 0, streak: 0, bestStreak: 0 });
+    this.offered.clear();
     this.deps.changed(this);
 
     const picks = await pickRounds(pool, {
@@ -355,8 +361,28 @@ export class Room {
     const promise = pick
       ? this.deps.loadAudio(pick, this.settings.youtube).catch(() => null)
       : Promise.resolve(null);
-    this.nextAudio = { index, promise };
+    const near = pick && this.settings.answer === "choice"
+      ? this.deps.neighbours(pick.track, this.level(index)).catch(() => []) : Promise.resolve([]);
+    this.nextAudio = { index, promise, near };
     return promise;
+  }
+
+  /** Difficulté des propositions, de 0 au premier son à 1 au dernier. */
+  private level = (index: number) => (this.rounds.length > 1 ? index / (this.rounds.length - 1) : 0.5);
+
+  private async makeChoices(index: number): Promise<{ view: RoundChoice; correct: boolean }[]> {
+    const pick = this.rounds[index]!;
+    const near = this.nextAudio?.index === index ? await this.nextAudio.near : [];
+    const gone = new Set([...this.offered, ...this.rounds.slice(0, index).map((r) => r.track.title)]);
+    const options = [
+      ...this.pool().filter((p) => p !== pick).map((p) => ({ track: p.track, home: p.owners.some((o) => pick.owners.includes(o)) })),
+      ...near.map((track) => ({ track })),
+    ];
+    const fresh = options.filter((o) => !gone.has(o.track.title));
+    const decoys = pickDecoys(pick.track, fresh.length >= 3 ? fresh : options, this.level(index), this.deps.rng);
+    decoys.forEach((d) => this.offered.add(d.title));
+    const view = (t: Track): RoundChoice => ({ id: this.deps.randomId(), title: answerTitle(t), artist: label(t) });
+    return shuffle([{ view: view(pick.track), correct: true }, ...decoys.map((d) => ({ view: view(d), correct: false }))], this.deps.rng);
   }
 
   private async loadRound(index: number): Promise<void> {
@@ -379,15 +405,10 @@ export class Room {
       if (index < this.rounds.length) return this.loadRound(index);
       return this.history.length ? this.finish() : this.abort("Les extraits audio sont indisponibles pour le moment.");
     }
-    const pick = this.rounds[index]!;
     if (this.settings.answer === "choice") {
-      const view = (p: PoolTrack): RoundChoice => ({
-        id: this.deps.randomId(), title: answerTitle(p.track), artist: label(p.track),
-      });
-      this.choices = shuffle(
-        [{ view: view(pick), correct: true },
-          ...pickDecoys(pick, this.pool(), this.deps.rng).map((p) => ({ view: view(p), correct: false }))],
-        this.deps.rng);
+      const choices = await this.makeChoices(index);
+      if (this.epoch !== epoch) return;
+      this.choices = choices;
     }
     this.audio = audio;
     this.later(READY_TIMEOUT, () => this.beginRound());

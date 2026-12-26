@@ -22,6 +22,19 @@ En production : copier `.env.example` vers `.env`, définir `APP_SECRET` et `PUB
 
 `node demo/build.mjs` réunit l'interface et le serveur de jeu dans une seule page, `demo/dist/index.html` : adversaires robots, airs du domaine public synthétisés, aucun accès réseau.
 
+## Carte des artistes et propositions
+
+`shared/artists.json` contient la carte : environ 3 200 artistes, chacun situé d'après les gens qui l'écoutent (artistes proches et playlists publiques de Deezer). Le swipe, l'arbre, la mise en relation et les pièges du QCM s'en servent tous.
+
+| Commande | Rôle |
+| --- | --- |
+| `npx tsx scripts/crawl.ts` | Collecte sur l'API publique de Deezer, une vingtaine de minutes, reprend là où elle s'est arrêtée |
+| `npx tsx scripts/build-model.ts --complet` | Reconstruit la carte utilisée par le jeu |
+| `npx tsx scripts/build-model.ts && npx tsx scripts/evaluate.ts` | Mesure les propositions sur des playlists jamais vues |
+| `npx tsx scripts/evaluate-quiz.ts` | Vérifie qu'on ne peut pas deviner une réponse sans connaître le son |
+
+Derrière un proxy, ajouter `NODE_USE_ENV_PROXY=1` à la collecte.
+
 ## Ce qui est en place
 
 - Salons par code ou lien, sans compte, de 1 à 8 joueurs, 3 playlists chacun. Reconnexion automatique.
